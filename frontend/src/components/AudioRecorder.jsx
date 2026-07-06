@@ -93,7 +93,7 @@ export default function AudioRecorder() {
   };
 
   return (
-    <section style={{ padding: "24px", maxWidth: "700px" }}>
+    <section className="card">
       <h2>Módulo de grabación de audio</h2>
 
       <p>
@@ -101,20 +101,16 @@ export default function AudioRecorder() {
         para su almacenamiento.
       </p>
 
-      <div style={{ marginBottom: "16px" }}>
+      <div className="button-group">
         {!recording ? (
-          <button onClick={startRecording}>
-            Iniciar grabación
-          </button>
+        <button onClick={startRecording}>Iniciar grabación</button>
         ) : (
-          <button onClick={stopRecording}>
-            Detener grabación
-          </button>
+        <button onClick={stopRecording}>Detener grabación</button>
         )}
       </div>
 
       {audioUrl && (
-        <div style={{ marginBottom: "16px" }}>
+        <div className="audio-preview">
           <p>Vista previa del audio grabado:</p>
           <audio controls src={audioUrl}></audio>
         </div>
@@ -125,9 +121,7 @@ export default function AudioRecorder() {
       </button>
 
       {message && (
-        <p style={{ marginTop: "16px" }}>
-          {message}
-        </p>
+        <p className="status-message">{message}</p>
       )}
     </section>
   );
