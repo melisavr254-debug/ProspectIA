@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 
-export default function AudioRecorder() {
+export default function AudioRecorder({ callId }) {
   const mediaRecorderRef = useRef(null);
   const chunksRef = useRef([]);
   const streamRef = useRef(null);
@@ -9,9 +9,33 @@ export default function AudioRecorder() {
   const [audioBlob, setAudioBlob] = useState(null);
   const [audioUrl, setAudioUrl] = useState("");
   const [message, setMessage] = useState("");
+  const [seconds, setSeconds] = useState(0);
+  const intervalRef = useRef(null);
+
+  const formatTime = (value) => {
+    const minutes = Math.floor(value / 60);
+    const secs = value % 60;
+    return `${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  };
+
+  const startTimer = () => {
+    setSeconds(0);
+    intervalRef.current = setInterval(() => {
+      setSeconds((prev) => prev + 1);
+    }, 1000);
+  };
+
+  const stopTimer = () => {
+    clearInterval(intervalRef.current);
+  };
 
   const startRecording = async () => {
     try {
+      if (!callId) {
+        setMessage("Primero debes registrar la llamada.");
+        return;
+      }
+
       setMessage("");
       setAudioBlob(null);
       setAudioUrl("");
@@ -22,7 +46,12 @@ export default function AudioRecorder() {
 
       streamRef.current = stream;
 
-      const mediaRecorder = new MediaRecorder(stream);
+      const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : "audio/webm";
+
+      const mediaRecorder = new MediaRecorder(stream, { mimeType });
+
       mediaRecorderRef.current = mediaRecorder;
       chunksRef.current = [];
 
@@ -34,7 +63,7 @@ export default function AudioRecorder() {
 
       mediaRecorder.onstop = () => {
         const blob = new Blob(chunksRef.current, {
-          type: "audio/webm",
+          type: mimeType,
         });
 
         const url = URL.createObjectURL(blob);
@@ -48,6 +77,7 @@ export default function AudioRecorder() {
 
       mediaRecorder.start();
       setRecording(true);
+      startTimer();
       setMessage("Grabando audio...");
     } catch (error) {
       console.error(error);
@@ -59,10 +89,16 @@ export default function AudioRecorder() {
     if (mediaRecorderRef.current && recording) {
       mediaRecorderRef.current.stop();
       setRecording(false);
+      stopTimer();
     }
   };
 
   const uploadAudio = async () => {
+    if (!callId) {
+      setMessage("Primero debes registrar la llamada.");
+      return;
+    }
+
     if (!audioBlob) {
       setMessage("Primero debes grabar un audio.");
       return;
@@ -74,10 +110,13 @@ export default function AudioRecorder() {
     try {
       setMessage("Enviando audio al backend...");
 
-      const response = await fetch("http://127.0.0.1:8000/api/audios/upload", {
-        method: "POST",
-        body: formData,
-      });
+      const response = await fetch(
+        `http://127.0.0.1:8000/api/calls/${callId}/audio`,
+        {
+          method: "POST",
+          body: formData,
+        }
+      );
 
       if (!response.ok) {
         throw new Error("Error al enviar el audio");
@@ -85,7 +124,7 @@ export default function AudioRecorder() {
 
       const data = await response.json();
 
-      setMessage(`Audio guardado correctamente: ${data.filename}`);
+      setMessage(`Audio guardado y vinculado correctamente: ${data.filename}`);
     } catch (error) {
       console.error(error);
       setMessage("No se pudo enviar el audio al backend.");
@@ -93,36 +132,44 @@ export default function AudioRecorder() {
   };
 
   return (
-    <section className="card">
-      <h2>Módulo de grabación de audio</h2>
+    <section className="recording-card">
+      <h2>Grabación de audio</h2>
 
-      <p>
-        Este módulo permite grabar audio desde el navegador y enviarlo al backend
-        para su almacenamiento.
-      </p>
+      <div className={`recording-badge ${recording ? "active" : ""}`}>
+        {recording ? "GRABANDO" : "LISTO PARA GRABAR"}
+      </div>
 
-      <div className="button-group">
+      <div className="timer">{formatTime(seconds)}</div>
+
+      <div className="recorder-controls">
         {!recording ? (
-        <button onClick={startRecording}>Iniciar grabación</button>
+          <button className="control-btn play" onClick={startRecording}>
+            ▶
+          </button>
         ) : (
-        <button onClick={stopRecording}>Detener grabación</button>
+          <button className="control-btn stop" onClick={stopRecording}>
+            ■
+          </button>
         )}
+      </div>
+
+      <div className="info-box">
+        El audio se grabará directamente desde el navegador. Al finalizar, será enviado
+        al backend para almacenamiento y posterior transcripción.
       </div>
 
       {audioUrl && (
         <div className="audio-preview">
-          <p>Vista previa del audio grabado:</p>
+          <p>Vista previa del audio grabado</p>
           <audio controls src={audioUrl}></audio>
         </div>
       )}
 
-      <button onClick={uploadAudio} disabled={!audioBlob}>
-        Guardar audio en backend
+      <button className="btn-primary full" onClick={uploadAudio} disabled={!audioBlob}>
+        Finalizar y procesar audio
       </button>
 
-      {message && (
-        <p className="status-message">{message}</p>
-      )}
+      {message && <p className="status-message">{message}</p>}
     </section>
   );
 }
