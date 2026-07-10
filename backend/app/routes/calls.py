@@ -1,14 +1,34 @@
+import re
+import shutil
+import subprocess
 from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
-import shutil
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 
 from app.database import get_connection
 from app.schemas.call_schema import CallCreate
 
 router = APIRouter(prefix="/api/calls", tags=["Calls"])
+
+
+def slugify(text: str) -> str:
+    """
+    Convierte el nombre del prospecto en un texto seguro para usarlo como nombre de archivo.
+    Ejemplo: 'Juan Pérez' -> 'juan_perez'
+    """
+    text = text.lower().strip()
+    text = re.sub(r"[áàäâ]", "a", text)
+    text = re.sub(r"[éèëê]", "e", text)
+    text = re.sub(r"[íìïî]", "i", text)
+    text = re.sub(r"[óòöô]", "o", text)
+    text = re.sub(r"[úùüû]", "u", text)
+    text = re.sub(r"ñ", "n", text)
+    text = re.sub(r"[^a-z0-9]+", "_", text)
+    text = re.sub(r"_+", "_", text)
+    return text.strip("_") or "prospecto"
 
 
 @router.post("")
@@ -67,27 +87,82 @@ def upload_call_audio(call_id: int, file: UploadFile = File(...)):
 
     with get_connection() as conn:
         with conn.cursor() as cursor:
-            cursor.execute("SELECT id FROM calls WHERE id = %s;", (call_id,))
-            call_exists = cursor.fetchone()
+            cursor.execute(
+                """
+                SELECT prospect_name, call_datetime
+                FROM calls
+                WHERE id = %s;
+                """,
+                (call_id,),
+            )
 
-            if not call_exists:
+            call_data = cursor.fetchone()
+
+            if not call_data:
                 raise HTTPException(
                     status_code=404,
                     detail="No existe una llamada registrada con ese ID",
                 )
 
+    prospect_name = slugify(call_data[0])
+    call_datetime = call_data[1] or datetime.now()
+    date_part = call_datetime.strftime("%Y%m%d_%H%M")
+    unique_part = str(uuid4())[:8]
+
     project_root = Path(__file__).resolve().parents[3]
     audio_dir = project_root / "storage" / "audios"
     audio_dir.mkdir(parents=True, exist_ok=True)
 
-    extension = Path(file.filename or "audio.webm").suffix or ".webm"
-    filename = f"{uuid4()}{extension}"
-    file_path = audio_dir / filename
+    temp_filename = f"temp_{unique_part}.webm"
+    temp_path = audio_dir / temp_filename
 
-    with file_path.open("wb") as buffer:
+    mp3_filename = f"{prospect_name}_{date_part}_call_{call_id}_{unique_part}.mp3"
+    mp3_path = audio_dir / mp3_filename
+
+    with temp_path.open("wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
 
-    file_size = file_path.stat().st_size
+    try:
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-y",
+                "-i",
+                str(temp_path),
+                "-vn",
+                "-ar",
+                "44100",
+                "-ac",
+                "2",
+                "-b:a",
+                "192k",
+                str(mp3_path),
+            ],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except FileNotFoundError:
+        if temp_path.exists():
+            temp_path.unlink()
+
+        raise HTTPException(
+            status_code=500,
+            detail="FFmpeg no está instalado o no se encuentra disponible en el sistema",
+        )
+    except subprocess.CalledProcessError:
+        if temp_path.exists():
+            temp_path.unlink()
+
+        raise HTTPException(
+            status_code=500,
+            detail="No fue posible convertir el audio a MP3",
+        )
+
+    if temp_path.exists():
+        temp_path.unlink()
+
+    file_size = mp3_path.stat().st_size
 
     with get_connection() as conn:
         with conn.cursor() as cursor:
@@ -105,9 +180,9 @@ def upload_call_audio(call_id: int, file: UploadFile = File(...)):
                 RETURNING id, audio_filename, audio_path, status;
                 """,
                 (
-                    filename,
-                    str(file_path),
-                    file.content_type,
+                    mp3_filename,
+                    str(mp3_path),
+                    "audio/mpeg",
                     file_size,
                     "audio_saved",
                     call_id,
@@ -122,5 +197,94 @@ def upload_call_audio(call_id: int, file: UploadFile = File(...)):
         "filename": row[1],
         "audio_path": row[2],
         "status": row[3],
-        "message": "Audio guardado y vinculado correctamente con la llamada",
+        "stream_url": f"/api/calls/{row[0]}/audio/stream",
+        "download_url": f"/api/calls/{row[0]}/audio/download",
+        "message": "Audio asociado correctamente a la llamada",
     }
+
+
+@router.get("/{call_id}/audio/stream")
+def stream_call_audio(call_id: int):
+    with get_connection() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT audio_filename, audio_path, audio_mime_type
+                FROM calls
+                WHERE id = %s;
+                """,
+                (call_id,),
+            )
+
+            row = cursor.fetchone()
+
+    if not row:
+        raise HTTPException(
+            status_code=404,
+            detail="No existe una llamada registrada con ese ID",
+        )
+
+    filename, audio_path, mime_type = row
+
+    if not audio_path or not filename:
+        raise HTTPException(
+            status_code=404,
+            detail="La llamada aún no tiene audio asociado",
+        )
+
+    file_path = Path(audio_path)
+
+    if not file_path.exists():
+        raise HTTPException(
+            status_code=404,
+            detail="El archivo de audio no existe en almacenamiento",
+        )
+
+    return FileResponse(
+        path=str(file_path),
+        media_type=mime_type or "audio/mpeg",
+    )
+
+
+@router.get("/{call_id}/audio/download")
+def download_call_audio(call_id: int):
+    with get_connection() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT audio_filename, audio_path, audio_mime_type
+                FROM calls
+                WHERE id = %s;
+                """,
+                (call_id,),
+            )
+
+            row = cursor.fetchone()
+
+    if not row:
+        raise HTTPException(
+            status_code=404,
+            detail="No existe una llamada registrada con ese ID",
+        )
+
+    filename, audio_path, mime_type = row
+
+    if not audio_path or not filename:
+        raise HTTPException(
+            status_code=404,
+            detail="La llamada aún no tiene audio asociado",
+        )
+
+    file_path = Path(audio_path)
+
+    if not file_path.exists():
+        raise HTTPException(
+            status_code=404,
+            detail="El archivo de audio no existe en almacenamiento",
+        )
+
+    return FileResponse(
+        path=str(file_path),
+        media_type=mime_type or "audio/mpeg",
+        filename=filename,
+    )

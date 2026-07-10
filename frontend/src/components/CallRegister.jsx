@@ -11,6 +11,7 @@ export default function CallRegister({ onCallCreated }) {
   });
 
   const [message, setMessage] = useState("");
+  const [messageType, setMessageType] = useState("info");
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -25,11 +26,15 @@ export default function CallRegister({ onCallCreated }) {
     event.preventDefault();
 
     if (!formData.prospect_name || !formData.phone || !formData.setter) {
-      setMessage("Completa los campos obligatorios: prospecto, teléfono y setter.");
+      setMessageType("danger");
+      setMessage(
+        "Completa los campos obligatorios: prospecto, teléfono y setter."
+      );
       return;
     }
 
     try {
+      setMessageType("info");
       setMessage("Registrando llamada...");
 
       const payload = {
@@ -51,11 +56,14 @@ export default function CallRegister({ onCallCreated }) {
 
       const data = await response.json();
 
-      setMessage(`Llamada registrada correctamente. ID: ${data.id}`);
+      setMessageType("success");
+      setMessage("Llamada registrada. Ya puedes iniciar la grabación.");
+
       onCallCreated(data);
     } catch (error) {
       console.error(error);
-      setMessage("No se pudo registrar la llamada.");
+      setMessageType("danger");
+      setMessage("No fue posible registrar la llamada. Intenta nuevamente.");
     }
   };
 
@@ -64,7 +72,9 @@ export default function CallRegister({ onCallCreated }) {
       <div className="card-header">
         <div>
           <h2>Registro de llamada</h2>
-          <p>Ingresa los datos iniciales para comenzar la grabación y análisis.</p>
+          <p>
+            Ingresa los datos iniciales para comenzar la grabación y análisis.
+          </p>
         </div>
       </div>
 
@@ -136,20 +146,22 @@ export default function CallRegister({ onCallCreated }) {
         </label>
 
         <p className="form-help">
-          Los campos nombre del prospecto, teléfono y setter son necesarios para iniciar la grabación.
+          Los campos nombre del prospecto, teléfono y setter son necesarios para
+          iniciar la grabación.
         </p>
 
         <div className="form-actions">
           <button type="button" className="btn-secondary">
             Guardar datos
           </button>
+
           <button type="submit" className="btn-primary">
             Registrar llamada
           </button>
         </div>
       </form>
 
-      {message && <p className="status-message">{message}</p>}
+      {message && <div className={`alert alert-${messageType}`}>{message}</div>}
     </section>
   );
 }

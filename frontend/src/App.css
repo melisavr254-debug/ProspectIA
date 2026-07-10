@@ -15,6 +15,8 @@ textarea {
   font-family: inherit;
 }
 
+/* Layout general */
+
 .app-shell {
   min-height: 100vh;
   display: flex;
@@ -62,7 +64,7 @@ textarea {
 .sidebar-brand p {
   margin: 4px 0 0;
   font-size: 12px;
-  opacity: 0.8;
+  opacity: 0.85;
 }
 
 .sidebar-nav {
@@ -80,6 +82,7 @@ textarea {
   border-radius: 10px;
   cursor: pointer;
   font-weight: 600;
+  transition: background 0.2s ease, color 0.2s ease;
 }
 
 .nav-item:hover,
@@ -110,10 +113,10 @@ textarea {
 .sidebar-footer p {
   margin: 2px 0 0;
   font-size: 12px;
-  opacity: 0.8;
+  opacity: 0.85;
 }
 
-/* Main */
+/* Área principal */
 
 .main-area {
   flex: 1;
@@ -154,6 +157,7 @@ textarea {
   padding: 10px 14px;
   border: 1px solid #e2e8f0;
   border-radius: 14px;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
 }
 
 .user-chip span {
@@ -167,11 +171,17 @@ textarea {
   font-weight: 800;
 }
 
-.user-chip p {
-  font-size: 12px;
+.user-chip strong {
+  color: #111827;
 }
 
-/* Layout */
+.user-chip p {
+  font-size: 12px;
+  margin: 2px 0 0;
+  color: #64748b;
+}
+
+/* Grid de página */
 
 .page-grid {
   display: grid;
@@ -191,14 +201,16 @@ textarea {
   top: 28px;
 }
 
+/* Tarjetas */
+
 .content-card,
 .workflow-card,
 .recording-card {
   background: #ffffff;
   border: 1px solid #e5e7eb;
-  border-radius: 18px;
+  border-radius: 16px;
   padding: 24px;
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.07);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
 }
 
 .card-header h2,
@@ -215,7 +227,14 @@ textarea {
   color: #64748b;
 }
 
-/* Form */
+.card-title-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: center;
+}
+
+/* Formulario de llamada */
 
 .call-form {
   margin-top: 22px;
@@ -245,6 +264,7 @@ textarea {
   background: #ffffff;
   color: #111827;
   outline: none;
+  transition: border 0.2s ease, box-shadow 0.2s ease;
 }
 
 .call-form input:focus,
@@ -270,26 +290,37 @@ textarea {
   gap: 12px;
 }
 
+/* Botones */
+
 .btn-primary,
 .btn-secondary {
-  border: none;
   border-radius: 10px;
   padding: 11px 16px;
   cursor: pointer;
   font-weight: 800;
+  transition: background 0.2s ease, box-shadow 0.2s ease, transform 0.1s ease;
 }
 
 .btn-primary {
+  border: none;
   background: #f59e0b;
   color: #ffffff;
+  box-shadow: 0 6px 14px rgba(245, 158, 11, 0.22);
 }
 
 .btn-primary:hover {
   background: #d97706;
 }
 
+.btn-primary:active,
+.btn-secondary:active,
+.control-btn:active {
+  transform: scale(0.98);
+}
+
 .btn-primary:disabled {
   background: #cbd5e1;
+  box-shadow: none;
   cursor: not-allowed;
 }
 
@@ -299,12 +330,16 @@ textarea {
   border: 1px solid #e2e8f0;
 }
 
+.btn-secondary:hover {
+  background: #eef2f7;
+}
+
 .btn-primary.full {
   width: 100%;
   margin-top: 18px;
 }
 
-/* Workflow */
+/* Panel de flujo */
 
 .workflow-list {
   display: flex;
@@ -321,6 +356,7 @@ textarea {
   border-radius: 12px;
   background: #f8fafc;
   color: #64748b;
+  border: 1px solid transparent;
 }
 
 .workflow-step span {
@@ -358,7 +394,7 @@ textarea {
   color: #92400e;
 }
 
-/* Call summary */
+/* Resumen de llamada registrada */
 
 .call-summary {
   border-left: 5px solid #0f766e;
@@ -373,9 +409,10 @@ textarea {
 
 .summary-grid p {
   color: #334155;
+  margin: 0;
 }
 
-/* Recorder */
+/* Grabador */
 
 .recording-card {
   text-align: center;
@@ -423,14 +460,17 @@ textarea {
   color: #ffffff;
   font-size: 20px;
   font-weight: 900;
+  transition: transform 0.1s ease, box-shadow 0.2s ease;
 }
 
 .control-btn.play {
   background: #07586b;
+  box-shadow: 0 8px 18px rgba(7, 88, 107, 0.22);
 }
 
 .control-btn.stop {
   background: #dc2626;
+  box-shadow: 0 8px 18px rgba(220, 38, 38, 0.2);
 }
 
 .info-box {
@@ -441,6 +481,7 @@ textarea {
   color: #64748b;
   text-align: left;
   font-size: 14px;
+  line-height: 1.6;
 }
 
 .audio-preview {
@@ -457,10 +498,72 @@ textarea {
   width: 100%;
 }
 
-.status-message {
+.audio-preview .btn-secondary {
+  margin-top: 12px;
+}
+
+.download-link {
+  display: inline-block;
+  margin-top: 14px;
+  padding: 9px 14px;
+  font-size: 13px;
+  font-weight: 800;
+  text-decoration: none;
+  border-radius: 8px;
+  background: #07586b;
+  color: #ffffff;
+  border: 1px solid #07586b;
+  box-shadow: 0 4px 10px rgba(7, 88, 107, 0.22);
+  transition: background 0.2s ease, transform 0.1s ease, box-shadow 0.2s ease;
+}
+
+.download-link:hover {
+  background: #06485a;
+  color: #ffffff;
+  box-shadow: 0 6px 14px rgba(7, 88, 107, 0.28);
+}
+
+.download-link:active {
+  transform: scale(0.98);
+}
+
+.audio-preview .download-link {
+  width: auto;
+}
+/* Mensajes del sistema */
+
+.alert {
   margin-top: 16px;
-  color: #0f766e;
-  font-weight: 700;
+  padding: 14px 18px;
+  border-radius: 4px;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+  line-height: 1.5;
+}
+
+.alert-success {
+  background: #d1fae5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+}
+
+.alert-danger {
+  background: #f8d7da;
+  border: 1px solid #f1aeb5;
+  color: #842029;
+}
+
+.alert-warning {
+  background: #fff3cd;
+  border: 1px solid #ffe69c;
+  color: #664d03;
+}
+
+.alert-info {
+  background: #cff4fc;
+  border: 1px solid #9eeaf9;
+  color: #055160;
 }
 
 /* Responsive */
@@ -477,6 +580,12 @@ textarea {
 
   .main-area {
     margin-left: 0;
+    padding: 24px;
+  }
+
+  .topbar {
+    flex-direction: column;
+    align-items: flex-start;
   }
 
   .page-grid {
@@ -486,5 +595,9 @@ textarea {
   .form-grid,
   .summary-grid {
     grid-template-columns: 1fr;
+  }
+
+  .side-column {
+    position: static;
   }
 }

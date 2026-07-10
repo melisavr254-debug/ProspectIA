@@ -10,6 +10,10 @@ function App() {
 
   const currentStep = currentCall ? "record" : "register";
 
+  const handleNewCall = () => {
+    setCurrentCall(null);
+  };
+
   return (
     <div className="app-shell">
       <Sidebar />
@@ -40,19 +44,30 @@ function App() {
             ) : (
               <>
                 <section className="content-card call-summary">
-                  <h2>Llamada registrada</h2>
+                  <div className="card-title-row">
+                    <h2>Llamada registrada</h2>
+
+                    <button className="btn-secondary" onClick={handleNewCall}>
+                      Nueva llamada
+                    </button>
+                  </div>
+
                   <div className="summary-grid">
                     <p>
                       <strong>ID:</strong> {currentCall.id}
                     </p>
+
                     <p>
                       <strong>Prospecto:</strong> {currentCall.prospect_name}
                     </p>
+
                     <p>
                       <strong>Teléfono:</strong> {currentCall.phone}
                     </p>
+
                     <p>
-                      <strong>Empresa:</strong> {currentCall.company || "Sin empresa"}
+                      <strong>Empresa:</strong>{" "}
+                      {currentCall.company || "Sin empresa"}
                     </p>
                   </div>
                 </section>

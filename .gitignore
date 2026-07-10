@@ -12,7 +12,7 @@ storage/audios/*
 !storage/audios/.gitkeep
 storage/audios/*
 storage/transcriptions/*
-storage/summaries/*
+storage/summaries/* 
 !storage/audios/.gitkeep
 !storage/transcriptions/.gitkeep
 !storage/summaries/.gitkeep
