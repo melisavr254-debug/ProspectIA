@@ -1,6 +1,4 @@
 import re
-import shutil
-import subprocess
 from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
@@ -8,17 +6,17 @@ from uuid import uuid4
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
+from app.config import get_audio_storage_path
 from app.database import get_connection
 from app.schemas.call_schema import CallCreate
 
 router = APIRouter(prefix="/api/calls", tags=["Calls"])
 
+MAX_AUDIO_SIZE_BYTES = 50 * 1024 * 1024
+WEBM_SIGNATURE = b"\x1a\x45\xdf\xa3"
+
 
 def slugify(text: str) -> str:
-    """
-    Convierte el nombre del prospecto en un texto seguro para usarlo como nombre de archivo.
-    Ejemplo: 'Juan Pérez' -> 'juan_perez'
-    """
     text = text.lower().strip()
     text = re.sub(r"[áàäâ]", "a", text)
     text = re.sub(r"[éèëê]", "e", text)
@@ -31,9 +29,21 @@ def slugify(text: str) -> str:
     return text.strip("_") or "prospecto"
 
 
+def get_stored_audio_path(audio_path: str) -> Path:
+    """Ensure a database path still points inside the configured audio directory."""
+    audio_dir = get_audio_storage_path()
+    path = Path(audio_path).resolve()
+    try:
+        path.relative_to(audio_dir)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail="Archivo de audio no disponible") from exc
+    return path
+
+
 @router.post("")
 def create_call(call: CallCreate):
     call_datetime = call.call_datetime or datetime.now()
+    company = call.company.strip() if call.company and call.company.strip() else "N/A"
 
     with get_connection() as conn:
         with conn.cursor() as cursor:
@@ -54,7 +64,7 @@ def create_call(call: CallCreate):
                 (
                     call.prospect_name,
                     call.phone,
-                    call.company,
+                    company,
                     call.setter,
                     call_datetime,
                     call.initial_notes,
@@ -79,10 +89,11 @@ def create_call(call: CallCreate):
 
 @router.post("/{call_id}/audio")
 def upload_call_audio(call_id: int, file: UploadFile = File(...)):
-    if not file.content_type or not file.content_type.startswith("audio/"):
+    media_type = (file.content_type or "").split(";", 1)[0].lower()
+    if media_type != "audio/webm":
         raise HTTPException(
             status_code=400,
-            detail="El archivo debe ser de tipo audio",
+            detail="Solo se aceptan grabaciones WebM de audio",
         )
 
     with get_connection() as conn:
@@ -109,60 +120,36 @@ def upload_call_audio(call_id: int, file: UploadFile = File(...)):
     date_part = call_datetime.strftime("%Y%m%d_%H%M")
     unique_part = str(uuid4())[:8]
 
-    project_root = Path(__file__).resolve().parents[3]
-    audio_dir = project_root / "storage" / "audios"
+    audio_dir = get_audio_storage_path()
     audio_dir.mkdir(parents=True, exist_ok=True)
 
-    temp_filename = f"temp_{unique_part}.webm"
-    temp_path = audio_dir / temp_filename
+    filename = f"{prospect_name}_{date_part}_call_{call_id}_{unique_part}.webm"
+    file_path = audio_dir / filename
 
-    mp3_filename = f"{prospect_name}_{date_part}_call_{call_id}_{unique_part}.mp3"
-    mp3_path = audio_dir / mp3_filename
-
-    with temp_path.open("wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
-
+    file_size = 0
     try:
-        subprocess.run(
-            [
-                "ffmpeg",
-                "-y",
-                "-i",
-                str(temp_path),
-                "-vn",
-                "-ar",
-                "44100",
-                "-ac",
-                "2",
-                "-b:a",
-                "192k",
-                str(mp3_path),
-            ],
-            check=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-    except FileNotFoundError:
-        if temp_path.exists():
-            temp_path.unlink()
-
-        raise HTTPException(
-            status_code=500,
-            detail="FFmpeg no está instalado o no se encuentra disponible en el sistema",
-        )
-    except subprocess.CalledProcessError:
-        if temp_path.exists():
-            temp_path.unlink()
-
-        raise HTTPException(
-            status_code=500,
-            detail="No fue posible convertir el audio a MP3",
-        )
-
-    if temp_path.exists():
-        temp_path.unlink()
-
-    file_size = mp3_path.stat().st_size
+        with file_path.open("xb") as buffer:
+            while chunk := file.file.read(1024 * 1024):
+                file_size += len(chunk)
+                if file_size > MAX_AUDIO_SIZE_BYTES:
+                    raise HTTPException(
+                        status_code=413,
+                        detail="El audio excede el límite de 50 MB",
+                    )
+                if file_size == len(chunk) and not chunk.startswith(WEBM_SIGNATURE):
+                    raise HTTPException(
+                        status_code=400,
+                        detail="El archivo no contiene una grabación WebM válida",
+                    )
+                buffer.write(chunk)
+        if file_size == 0:
+            raise HTTPException(status_code=400, detail="El archivo de audio está vacío")
+    except HTTPException:
+        file_path.unlink(missing_ok=True)
+        raise
+    except OSError as exc:
+        file_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=500, detail="No fue posible guardar el audio") from exc
 
     with get_connection() as conn:
         with conn.cursor() as cursor:
@@ -180,9 +167,9 @@ def upload_call_audio(call_id: int, file: UploadFile = File(...)):
                 RETURNING id, audio_filename, audio_path, status;
                 """,
                 (
-                    mp3_filename,
-                    str(mp3_path),
-                    "audio/mpeg",
+                    filename,
+                    str(file_path),
+                    media_type,
                     file_size,
                     "audio_saved",
                     call_id,
@@ -232,7 +219,7 @@ def stream_call_audio(call_id: int):
             detail="La llamada aún no tiene audio asociado",
         )
 
-    file_path = Path(audio_path)
+    file_path = get_stored_audio_path(audio_path)
 
     if not file_path.exists():
         raise HTTPException(
@@ -242,7 +229,7 @@ def stream_call_audio(call_id: int):
 
     return FileResponse(
         path=str(file_path),
-        media_type=mime_type or "audio/mpeg",
+        media_type=mime_type or "audio/webm",
     )
 
 
@@ -275,7 +262,7 @@ def download_call_audio(call_id: int):
             detail="La llamada aún no tiene audio asociado",
         )
 
-    file_path = Path(audio_path)
+    file_path = get_stored_audio_path(audio_path)
 
     if not file_path.exists():
         raise HTTPException(
@@ -285,6 +272,6 @@ def download_call_audio(call_id: int):
 
     return FileResponse(
         path=str(file_path),
-        media_type=mime_type or "audio/mpeg",
+        media_type=mime_type or "audio/webm",
         filename=filename,
     )

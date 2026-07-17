@@ -7,45 +7,66 @@ import "./App.css";
 
 function App() {
   const [currentCall, setCurrentCall] = useState(null);
-
-  const currentStep = currentCall ? "record" : "register";
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [currentStep, setCurrentStep] = useState("register");
+  const stepLabels = {
+    register: "Registro",
+    record: "Grabación",
+    process: "Procesamiento",
+    summary: "Resumen",
+  };
+  const stepNumber = ["register", "record", "process", "summary"].indexOf(currentStep) + 1;
 
   const handleNewCall = () => {
     setCurrentCall(null);
+    setCurrentStep("register");
+  };
+
+  const handleCallCreated = (call) => {
+    setCurrentCall(call);
+    setCurrentStep("record");
   };
 
   return (
     <div className="app-shell">
-      <Sidebar />
+      <Sidebar
+        isOpen={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+      />
 
       <main className="main-area">
-        <header className="topbar">
-          <div>
-            <span className="breadcrumb">ProspectIA</span>
-            <h1>Nueva llamada</h1>
-            <p>
-              Registra los datos iniciales para comenzar la grabación y análisis.
-            </p>
-          </div>
+        <button
+          className="mobile-menu-btn"
+          onClick={() => setSidebarOpen(true)}
+        >
+          ☰
+        </button>
 
-          <div className="user-chip">
-            <span>SP</span>
-            <div>
-              <strong>Setter Profile</strong>
-              <p>Sesión activa</p>
-            </div>
+        <header className="topbar">
+          <div className="page-title">
+            <span className="breadcrumb">ProspectIA</span>
+
+            <h1>Nueva llamada</h1>
+
+            <p>
+            Registra los datos iniciales para comenzar la grabación y análisis.
+            </p>
+
+            <p className="mobile-step-indicator">
+              Paso {stepNumber} de 4 <span aria-hidden="true">·</span> {stepLabels[currentStep]}
+            </p>
           </div>
         </header>
 
         <section className="page-grid">
           <div className="main-column">
             {!currentCall ? (
-              <CallRegister onCallCreated={setCurrentCall} />
+              <CallRegister onCallCreated={handleCallCreated} />
             ) : (
               <>
                 <section className="content-card call-summary">
                   <div className="card-title-row">
-                    <h2>Llamada registrada</h2>
+                    <h2>Detalle de llamada</h2>
 
                     <button className="btn-secondary" onClick={handleNewCall}>
                       Nueva llamada
@@ -67,12 +88,15 @@ function App() {
 
                     <p>
                       <strong>Empresa:</strong>{" "}
-                      {currentCall.company || "Sin empresa"}
+                      {currentCall.company || "N/A"}
                     </p>
                   </div>
                 </section>
 
-                <AudioRecorder callId={currentCall.id} />
+                <AudioRecorder
+                  callId={currentCall.id}
+                  onAudioSaved={() => setCurrentStep("process")}
+                />
               </>
             )}
           </div>

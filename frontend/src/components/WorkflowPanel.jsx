@@ -1,48 +1,57 @@
+const workflowSteps = [
+  {
+    id: 1,
+    key: "register",
+    title: "Registro",
+    description: "Datos del prospecto y llamada",
+  },
+  {
+    id: 2,
+    key: "record",
+    title: "Grabación",
+    description: "Captura de audio desde navegador",
+  },
+  {
+    id: 3,
+    key: "process",
+    title: "Procesamiento",
+    description: "Transcripción automática del audio",
+  },
+  {
+    id: 4,
+    key: "summary",
+    title: "Resumen",
+    description: "Diagnóstico y salida para CRM",
+  },
+];
+
 export default function WorkflowPanel({ currentStep }) {
-  const steps = [
-    {
-      id: 1,
-      title: "Registrar llamada",
-      description: "Ingreso de datos iniciales",
-      key: "register",
-    },
-    {
-      id: 2,
-      title: "Grabar audio",
-      description: "Captura de la conversación",
-      key: "record",
-    },
-    {
-      id: 3,
-      title: "Procesar con IA",
-      description: "Transcripción y análisis",
-      key: "process",
-    },
-    {
-      id: 4,
-      title: "Generar diagnóstico y resumen",
-      description: "Copia manual al CRM",
-      key: "summary",
-    },
-  ];
+  const currentIndex = workflowSteps.findIndex((step) => step.key === currentStep);
 
   return (
     <section className="workflow-card">
-      <h3>Flujo de trabajo</h3>
+      <div className="workflow-header">
+        <span>Flujo ProspectIA</span>
+        <h3>Proceso de llamada</h3>
+      </div>
 
-      <div className="workflow-list">
-        {steps.map((step) => (
-          <div
-            key={step.id}
-            className={`workflow-step ${
-              currentStep === step.key ? "active" : ""
-            }`}
-          >
-            <span>{step.id}</span>
-            <div>
-              <strong>{step.title}</strong>
-              <p>{step.description}</p>
+      <div className="workflow-progress">
+        {workflowSteps.map((step, index) => (
+          <div className="workflow-step-group" key={step.id}>
+            <div
+              className={`progress-step ${step.key === currentStep ? "active" : ""} ${
+                index < currentIndex ? "completed" : ""
+              }`}
+              title={step.description}
+            >
+              <span aria-label={index < currentIndex ? "Completado" : `Paso ${step.id}`}>
+                {index < currentIndex ? "✓" : step.id}
+              </span>
+              <p>{step.title}</p>
             </div>
+            {index < workflowSteps.length - 1 && (
+              <div className="progress-line" aria-hidden="true" />
+            )}
           </div>
         ))}
       </div>

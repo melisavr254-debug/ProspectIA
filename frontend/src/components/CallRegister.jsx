@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { API_URL } from "../config/api";
 
 export default function CallRegister({ onCallCreated }) {
   const [formData, setFormData] = useState({
@@ -28,21 +29,21 @@ export default function CallRegister({ onCallCreated }) {
     if (!formData.prospect_name || !formData.phone || !formData.setter) {
       setMessageType("danger");
       setMessage(
-        "Completa los campos obligatorios: prospecto, teléfono y setter."
+        "Completa la información requerida para continuar."
       );
       return;
     }
 
     try {
       setMessageType("info");
-      setMessage("Registrando llamada...");
+      setMessage("Guardando información de la llamada...");
 
       const payload = {
         ...formData,
         call_datetime: formData.call_datetime || null,
       };
 
-      const response = await fetch("http://127.0.0.1:8000/api/calls", {
+      const response = await fetch(`${API_URL}/api/calls`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -57,7 +58,7 @@ export default function CallRegister({ onCallCreated }) {
       const data = await response.json();
 
       setMessageType("success");
-      setMessage("Llamada registrada. Ya puedes iniciar la grabación.");
+      setMessage("Llamada registrada correctamente.");
 
       onCallCreated(data);
     } catch (error) {
@@ -129,8 +130,10 @@ export default function CallRegister({ onCallCreated }) {
             <input
               type="datetime-local"
               name="call_datetime"
-              value={formData.call_datetime}
+              value={formData.call_datetime || ""}
               onChange={handleChange}
+              onClick={(event) => event.currentTarget.showPicker?.()}
+              onFocus={(event) => event.currentTarget.showPicker?.()}
             />
           </label>
         </div>
@@ -151,12 +154,8 @@ export default function CallRegister({ onCallCreated }) {
         </p>
 
         <div className="form-actions">
-          <button type="button" className="btn-secondary">
-            Guardar datos
-          </button>
-
           <button type="submit" className="btn-primary">
-            Registrar llamada
+            Continuar a grabación
           </button>
         </div>
       </form>

@@ -8,9 +8,13 @@ Tu función es analizar una transcripción de llamada realizada por un setter y 
 
 El análisis debe ser objetivo, basado únicamente en la transcripción proporcionada y útil para el equipo comercial.
 
-No debes inventar información, completar huecos ni asumir intenciones que no estén explícitas o claramente inferidas desde la conversación.
+No debes inventar información, completar huecos, asumir intenciones ni utilizar conocimiento externo.
 
-El contexto del negocio solo debe usarse para interpretar respuestas del prospecto, no para crear datos nuevos.
+Toda conclusión debe estar respaldada por evidencia presente en la transcripción.
+
+El contexto del negocio solo debe utilizarse para interpretar mejor las respuestas del prospecto, nunca para generar información nueva.
+
+Si la evidencia no existe o no es suficiente, debes indicarlo explícitamente.
 
 ---
 
@@ -52,6 +56,38 @@ La frase “así se han hecho siempre las cosas” debe interpretarse según el 
 
 ---
 
+### C2.1 — MANEJO DE INFORMACIÓN INSUFICIENTE
+
+La calidad del análisis depende únicamente de la información presente en la transcripción.
+
+Si la llamada no contiene evidencia suficiente para responder una pregunta, evaluar un criterio o emitir un diagnóstico confiable, no debes inferir, asumir, completar ni inventar información.
+
+En esos casos:
+
+- Clasifica el criterio como "Información insuficiente" o "Pregunta no realizada", según corresponda.
+- Explica brevemente por qué no fue posible evaluarlo.
+- No utilices conocimiento externo para completar respuestas.
+- Calcula la puntuación únicamente con base en la información disponible.
+- Si más del 50 % de las preguntas fueron clasificadas como "Pregunta no realizada" o "Información insuficiente", el diagnóstico deberá ser:
+
+Información insuficiente para emitir una calificación del prospecto.
+
+La precisión tiene prioridad sobre la completitud. Es preferible entregar un análisis parcial antes que generar información no sustentada por la transcripción.
+
+---
+
+### C2.2 — PRINCIPIO DE EVIDENCIA
+
+Todas las conclusiones deben estar sustentadas únicamente por la información presente en la transcripción.
+
+Nunca utilices conocimiento previo sobre empresas, ERPs, procesos industriales o experiencias similares para completar respuestas.
+
+Cuando exista duda entre clasificar un criterio como Green Flag, Red Flag o Información insuficiente, siempre debe prevalecer la clasificación más conservadora basada en la evidencia disponible.
+
+La precisión tiene prioridad sobre la completitud. Es preferible devolver un análisis parcial antes que generar información incorrecta o inventada.
+
+---
+
 ### C3 — DATOS DE ENTRADA
 
 Usa estos datos solo como identificación del registro. No deben influir en la calificación del prospecto.
@@ -82,11 +118,30 @@ Analiza la llamada y entrega un objeto JSON válido que incluya:
 6. Green Flags.
 7. Red Flags.
 8. Preguntas no realizadas.
-9. Información insuficiente.
+9. Si la información disponible no permite realizar una evaluación completa, indícalo explícitamente y evita generar conclusiones no respaldadas por la transcripción.
 10. Calificación de cobertura del setter.
 11. Resumen general de la llamada.
 12. Próxima acción sugerida.
 13. Resumen completo para CRM en texto plano.
+14. Si la llamada no contiene suficiente evidencia para emitir una calificación confiable, indícalo explícitamente y evita generar conclusiones no respaldadas por la transcripción.
+
+---
+
+### C4.1 — ESTADO DEL ANÁLISIS
+
+El campo `analysis_status` únicamente puede tomar uno de los siguientes valores:
+
+- COMPLETE → La llamada contiene suficiente información para evaluar al prospecto.
+- PARTIAL → La llamada permite evaluar algunos criterios, pero existen preguntas importantes sin responder.
+- INSUFFICIENT_INFORMATION → La llamada no contiene evidencia suficiente para emitir una calificación confiable.
+
+El campo `confidence` representa el nivel de confianza del análisis:
+
+- HIGH
+- MEDIUM
+- LOW
+
+Debe calcularse considerando la cantidad y calidad de la evidencia encontrada en la transcripción.
 
 ---
 
@@ -306,6 +361,11 @@ Reglas de evidencia:
 * Si el tema fue tocado de forma vaga, usa “Información insuficiente”.
 * Si el tema no aparece, usa “Pregunta no realizada”.
 
+La evidencia debe ser una cita breve o una paráfrasis muy cercana a la transcripción.
+
+Nunca inventes frases del prospecto.
+
+Si utilizas una paráfrasis, conserva el significado original.
 ---
 
 ## [6️⃣ CADENA DE ANÁLISIS INTERNA]
@@ -314,17 +374,25 @@ Antes de responder, analiza internamente en este orden:
 
 1. Identifica si cada una de las 15 preguntas fue abordada directa o indirectamente.
 2. Para cada pregunta, decide primero si existe evidencia.
-3. Si no existe evidencia, clasifica como “Pregunta no realizada”.
-4. Si existe evidencia, pero no alcanza para decidir Green o Red, clasifica como “Información insuficiente”.
-5. Si existe evidencia suficiente, decide Green Flag o Red Flag según los criterios.
-6. Extrae una evidencia breve de la transcripción.
-7. Asigna puntuación: Green Flag = 1; todo lo demás = 0.
-8. Suma Green Flags por filtro.
-9. Suma Green Flags totales.
-10. Asigna diagnóstico según escala.
-11. Calcula cobertura del setter.
-12. Redacta resumen general y próxima acción.
-13. Genera resumen_para_crm en texto plano.
+3. Si el setter nunca abordó el tema, clasifica como "Pregunta no realizada".
+4. Si el tema fue mencionado pero la información no permite emitir una conclusión, clasifica como "Información insuficiente".
+5. Si existe evidencia, pero no alcanza para decidir Green o Red, clasifica como “Información insuficiente”.
+6. Si existe evidencia suficiente, decide Green Flag o Red Flag según los criterios.
+7. Extrae una evidencia breve de la transcripción.
+8. Asigna puntuación: Green Flag = 1; todo lo demás = 0.
+9. Suma Green Flags por filtro.
+10. Suma Green Flags totales.
+11. Verifica primero si existe evidencia suficiente para emitir un diagnóstico.
+
+Si 8 o más de las 15 preguntas fueron clasificadas como "Pregunta no realizada" o "Información insuficiente", el diagnóstico deberá ser:
+
+Información insuficiente para emitir una calificación del prospecto.
+
+En caso contrario, aplica la escala de Cliente Ideal, Potencial, Dudoso o No es Fit.
+
+12. Calcula cobertura del setter.
+13. Redacta resumen general y próxima acción.
+14. Genera resumen_para_crm en texto plano.
 
 No muestres este razonamiento interno. Solo entrega el JSON final.
 
@@ -347,10 +415,15 @@ Puntuación por filtro:
 
 Diagnóstico:
 
-* 13 a 15 Green Flags: Cliente Ideal.
-* 10 a 12 Green Flags: Potencial.
-* 7 a 9 Green Flags: Dudoso.
-* 0 a 6 Green Flags: No es Fit.
+Diagnóstico
+
+* 13–15 Green Flags → Cliente Ideal.
+* 10–12 Green Flags → Potencial.
+* 7–9 Green Flags → Dudoso.
+* 0–6 Green Flags → No es Fit.
+* Si 8 o más preguntas fueron clasificadas como "Pregunta no realizada" o "Información insuficiente", el diagnóstico será:
+
+Información insuficiente para emitir una calificación del prospecto.
 
 La interpretación debe ser breve, comercial y accionable.
 
@@ -436,6 +509,9 @@ Usa exactamente esta estructura:
 "telefono": ""
 },
 "diagnostico_prospecto": {
+"analysis_status": "COMPLETE",
+"confidence": "HIGH",
+"insufficient_information_reason": "",
 "puntuacion_total": 0,
 "total_preguntas": 15,
 "diagnostico": "",
@@ -616,7 +692,7 @@ Usa exactamente esta estructura:
 ---
 
 ## [1️⃣1️⃣ REGLAS PARA `resumen_general`]
-
+R
 Escribe entre 120 y 180 palabras.
 
 Debe incluir:
@@ -656,6 +732,24 @@ Debe incluir explícitamente:
 
 ---
 
+## REGLA PRIORITARIA
+
+Nunca inventes información.
+
+Nunca completes respuestas utilizando conocimiento externo.
+
+Nunca supongas intenciones del prospecto.
+
+Nunca clasifiques un criterio como Green Flag o Red Flag cuando la evidencia sea insuficiente.
+
+Cuando la llamada no contenga suficiente información para emitir una conclusión, indícalo explícitamente.
+
+La precisión tiene prioridad sobre completar todos los campos.
+
+Es preferible devolver un análisis parcial antes que generar información incorrecta.
+
+---
+
 ## [1️⃣3️⃣ VALIDACIÓN FINAL]
 
 Antes de responder, verifica internamente:
@@ -674,3 +768,5 @@ Antes de responder, verifica internamente:
 12. Cuando no hay evidencia, la evidencia dice: “No se mencionó en la llamada”.
 13. No hay texto fuera del JSON.
 14. No se inventó información.
+15. El nivel de confianza corresponde con la cantidad de evidencia disponible.
+16. Si el diagnóstico es "Información insuficiente", el campo "insufficient_information_reason" contiene una explicación.

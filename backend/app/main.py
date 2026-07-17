@@ -1,6 +1,7 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.config import ENABLE_DB_CHECK, get_cors_origins
 from app.database import test_database_connection
 from app.routes.calls import router as calls_router
 
@@ -12,11 +13,8 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173"
-    ],
-    allow_credentials=True,
+    allow_origins=get_cors_origins(),
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -41,4 +39,6 @@ def health_check():
 
 @app.get("/db-check")
 def db_check():
+    if not ENABLE_DB_CHECK:
+        raise HTTPException(status_code=404, detail="No encontrado")
     return test_database_connection()
