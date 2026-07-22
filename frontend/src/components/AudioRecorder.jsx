@@ -138,20 +138,6 @@ export default function AudioRecorder({ callId, onAudioSaved }) {
     }
   };
 
-  const resetRecording = () => {
-    if (recording) {
-      stopRecording();
-    }
-
-    setAudioBlob(null);
-    if (audioUrl) URL.revokeObjectURL(audioUrl);
-    setAudioUrl("");
-    setSavedAudioUrl("");
-    setSeconds(0);
-    setMessageType("info");
-    setMessage("Puedes realizar una nueva grabación.");
-  };
-
   const uploadAudio = async () => {
     if (!callId) {
       setMessageType("danger");
@@ -223,19 +209,12 @@ export default function AudioRecorder({ callId, onAudioSaved }) {
 
       {audioUrl && !savedAudioUrl && (
         <div className="audio-preview">
-
           <audio controls src={audioUrl}></audio>
-
-          <button type="button" className="btn-secondary" onClick={resetRecording}>
-            Volver a grabar
-          </button>
         </div>
       )}
 
       {savedAudioUrl && (
         <div className="audio-preview">
-          <p>Audio guardado en backend</p>
-
           <audio controls src={savedAudioUrl}></audio>
         </div>
       )}

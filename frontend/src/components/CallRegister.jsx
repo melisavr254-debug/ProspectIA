@@ -1,13 +1,20 @@
 import { useState } from "react";
 import { API_URL } from "../config/api";
 
+const getCurrentLocalDateTime = () => {
+  const now = new Date();
+  const timezoneOffset = now.getTimezoneOffset() * 60_000;
+
+  return new Date(now.getTime() - timezoneOffset).toISOString().slice(0, 16);
+};
+
 export default function CallRegister({ onCallCreated }) {
   const [formData, setFormData] = useState({
     prospect_name: "",
     phone: "",
     company: "",
     setter: "",
-    call_datetime: "",
+    call_datetime: getCurrentLocalDateTime(),
     initial_notes: "",
   });
 
