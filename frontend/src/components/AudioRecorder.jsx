@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { API_URL } from "../config/api";
 
-export default function AudioRecorder({ callId, onAudioSaved }) {
+export default function AudioRecorder({ callId, onProcessingStarted }) {
   const mediaRecorderRef = useRef(null);
   const chunksRef = useRef([]);
   const streamRef = useRef(null);
@@ -11,6 +11,7 @@ export default function AudioRecorder({ callId, onAudioSaved }) {
   const [audioBlob, setAudioBlob] = useState(null);
   const [audioUrl, setAudioUrl] = useState("");
   const [savedAudioUrl, setSavedAudioUrl] = useState("");
+  const [processing, setProcessing] = useState(false);
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState("info");
   const [seconds, setSeconds] = useState(0);
@@ -60,6 +61,10 @@ export default function AudioRecorder({ callId, onAudioSaved }) {
 
   const startRecording = async () => {
     try {
+      if (processing) {
+        return;
+      }
+
       if (!callId) {
         setMessageType("danger");
         setMessage("Primero registra la llamada para iniciar la grabación.");
@@ -110,10 +115,11 @@ export default function AudioRecorder({ callId, onAudioSaved }) {
 
         setAudioBlob(blob);
         setAudioUrl(url);
-        setMessageType("success");
-        setMessage("Audio disponible para revisión.");
+        setMessageType("info");
+        setMessage("Guardando audio y generando transcripción...");
 
         stopMicrophone();
+        void uploadAudio(blob);
       };
 
       mediaRecorder.start();
@@ -138,25 +144,27 @@ export default function AudioRecorder({ callId, onAudioSaved }) {
     }
   };
 
-  const uploadAudio = async () => {
+  const uploadAudio = async (blob) => {
     if (!callId) {
       setMessageType("danger");
       setMessage("Registra la llamada antes de guardar el audio.");
       return;
     }
 
-    if (!audioBlob) {
+    if (!blob) {
       setMessageType("warning");
       setMessage("Graba un audio antes de continuar.");
       return;
     }
 
     const formData = new FormData();
-    formData.append("file", audioBlob, "grabacion.webm");
+    formData.append("file", blob, "grabacion.webm");
 
     try {
+      setProcessing(true);
+      onProcessingStarted?.();
       setMessageType("info");
-      setMessage("Almacenando audio...");
+      setMessage("Generando transcripción...");
 
       const response = await fetch(`${API_URL}/api/calls/${callId}/audio`, {
         method: "POST",
@@ -172,12 +180,13 @@ export default function AudioRecorder({ callId, onAudioSaved }) {
       setSavedAudioUrl(`${API_URL}${data.stream_url}`);
 
       setMessageType("success");
-      setMessage("La grabación se guardó correctamente.");
-      onAudioSaved?.();
+      setMessage("La grabación se procesó correctamente.");
     } catch (error) {
       console.error(error);
       setMessageType("danger");
       setMessage(`No se pudo guardar el audio: ${error.message}`);
+    } finally {
+      setProcessing(false);
     }
   };
 
@@ -188,6 +197,10 @@ export default function AudioRecorder({ callId, onAudioSaved }) {
       <div className={`recording-badge ${recording ? "active" : ""}`}>
         {recording
           ? "● GRABANDO"
+          : processing
+          ? "● PROCESANDO"
+          : savedAudioUrl
+          ? "AUDIO PROCESADO"
           : audioBlob
           ? "AUDIO DISPONIBLE"
           : "LISTO PARA GRABAR"}
@@ -197,7 +210,12 @@ export default function AudioRecorder({ callId, onAudioSaved }) {
 
       <div className="recorder-controls">
         {!recording ? (
-          <button type="button" className="control-btn play" onClick={startRecording}>
+          <button
+            type="button"
+            className="control-btn play"
+            onClick={startRecording}
+            disabled={processing || Boolean(savedAudioUrl)}
+          >
             ▶
           </button>
         ) : (
@@ -218,15 +236,6 @@ export default function AudioRecorder({ callId, onAudioSaved }) {
           <audio controls src={savedAudioUrl}></audio>
         </div>
       )}
-
-      <button
-        className="btn-primary full"
-        type="button"
-        onClick={uploadAudio}
-        disabled={!audioBlob || recording || Boolean(savedAudioUrl)}
-      >
-        {savedAudioUrl ? "Audio guardado" : "Guardar grabación"}
-      </button>
 
       {message && <div className={`alert alert-${messageType}`}>{message}</div>}
     </section>

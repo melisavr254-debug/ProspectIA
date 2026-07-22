@@ -27,6 +27,10 @@ function App() {
     setCurrentStep("record");
   };
 
+  const handleProcessingStarted = () => {
+    setCurrentStep("process");
+  };
+
   return (
     <div className="app-shell">
       <Sidebar
@@ -95,7 +99,7 @@ function App() {
 
                 <AudioRecorder
                   callId={currentCall.id}
-                  onAudioSaved={() => setCurrentStep("process")}
+                  onProcessingStarted={handleProcessingStarted}
                 />
               </>
             )}
