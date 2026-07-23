@@ -25,8 +25,12 @@ const workflowSteps = [
   },
 ];
 
+const stepIndexes = Object.fromEntries(
+  workflowSteps.map((step, index) => [step.key, index])
+);
+
 export default function WorkflowPanel({ currentStep }) {
-  const currentIndex = workflowSteps.findIndex((step) => step.key === currentStep);
+  const currentIndex = stepIndexes[currentStep] ?? -1;
 
   return (
     <section className="workflow-card">

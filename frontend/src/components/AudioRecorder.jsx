@@ -6,9 +6,10 @@ export default function AudioRecorder({ callId, onProcessingStarted }) {
   const chunksRef = useRef([]);
   const streamRef = useRef(null);
   const intervalRef = useRef(null);
+  const isMountedRef = useRef(true);
+  const uploadAbortControllerRef = useRef(null);
 
   const [recording, setRecording] = useState(false);
-  const [audioBlob, setAudioBlob] = useState(null);
   const [audioUrl, setAudioUrl] = useState("");
   const [savedAudioUrl, setSavedAudioUrl] = useState("");
   const [processing, setProcessing] = useState(false);
@@ -53,8 +54,20 @@ export default function AudioRecorder({ callId, onProcessingStarted }) {
   };
 
   useEffect(() => {
+    isMountedRef.current = true;
+
     return () => {
+      isMountedRef.current = false;
       stopTimer();
+      uploadAbortControllerRef.current?.abort();
+
+      const mediaRecorder = mediaRecorderRef.current;
+      if (mediaRecorder?.state === "recording") {
+        mediaRecorder.onstop = null;
+        mediaRecorder.stop();
+      }
+
+      chunksRef.current = [];
       stopMicrophone();
     };
   }, []);
@@ -72,8 +85,6 @@ export default function AudioRecorder({ callId, onProcessingStarted }) {
       }
 
       setMessage("");
-      setAudioBlob(null);
-      if (audioUrl) URL.revokeObjectURL(audioUrl);
       setAudioUrl("");
       setSavedAudioUrl("");
 
@@ -107,17 +118,22 @@ export default function AudioRecorder({ callId, onProcessingStarted }) {
       };
 
       mediaRecorder.onstop = () => {
-        const blob = new Blob(chunksRef.current, {
+        const chunks = chunksRef.current;
+        chunksRef.current = [];
+        mediaRecorderRef.current = null;
+
+        if (!isMountedRef.current) {
+          return;
+        }
+
+        const blob = new Blob(chunks, {
           type: mimeType,
         });
-
         const url = URL.createObjectURL(blob);
 
-        setAudioBlob(blob);
-        setAudioUrl(url);
         setMessageType("info");
         setMessage("Guardando audio y generando transcripción...");
-
+        setAudioUrl(url);
         stopMicrophone();
         void uploadAudio(blob);
       };
@@ -129,6 +145,7 @@ export default function AudioRecorder({ callId, onProcessingStarted }) {
       setMessage("");
     } catch (error) {
       console.error(error);
+      stopMicrophone();
       setMessageType("danger");
       setMessage(
         "No se pudo activar el micrófono. Verifica los permisos del navegador."
@@ -137,9 +154,11 @@ export default function AudioRecorder({ callId, onProcessingStarted }) {
   };
 
   const stopRecording = () => {
-    if (mediaRecorderRef.current && recording) {
+    if (mediaRecorderRef.current?.state === "recording" && recording) {
       mediaRecorderRef.current.stop();
       setRecording(false);
+      setProcessing(true);
+      onProcessingStarted?.();
       stopTimer();
     }
   };
@@ -159,34 +178,46 @@ export default function AudioRecorder({ callId, onProcessingStarted }) {
 
     const formData = new FormData();
     formData.append("file", blob, "grabacion.webm");
+    const controller = new AbortController();
+    uploadAbortControllerRef.current = controller;
 
     try {
-      setProcessing(true);
-      onProcessingStarted?.();
       setMessageType("info");
       setMessage("Generando transcripción...");
 
       const response = await fetch(`${API_URL}/api/calls/${callId}/audio`, {
         method: "POST",
         body: formData,
+        signal: controller.signal,
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
         throw new Error(data.detail || "Error al enviar el audio");
       }
 
-      setSavedAudioUrl(`${API_URL}${data.stream_url}`);
-
-      setMessageType("success");
-      setMessage("La grabación se procesó correctamente.");
+      if (isMountedRef.current) {
+        // The server copy is now the preview source, so release the local Blob.
+        setAudioUrl("");
+        setSavedAudioUrl(`${API_URL}${data.stream_url}`);
+        setMessageType("success");
+        setMessage("La grabación se procesó correctamente.");
+      }
     } catch (error) {
       console.error(error);
-      setMessageType("danger");
-      setMessage(`No se pudo guardar el audio: ${error.message}`);
+      if (isMountedRef.current) {
+        setMessageType("danger");
+        setMessage(`No se pudo guardar el audio: ${error.message}`);
+      }
     } finally {
-      setProcessing(false);
+      if (uploadAbortControllerRef.current === controller) {
+        uploadAbortControllerRef.current = null;
+      }
+
+      if (isMountedRef.current) {
+        setProcessing(false);
+      }
     }
   };
 
@@ -201,7 +232,7 @@ export default function AudioRecorder({ callId, onProcessingStarted }) {
           ? "● PROCESANDO"
           : savedAudioUrl
           ? "AUDIO PROCESADO"
-          : audioBlob
+          : audioUrl
           ? "AUDIO DISPONIBLE"
           : "LISTO PARA GRABAR"}
       </div>

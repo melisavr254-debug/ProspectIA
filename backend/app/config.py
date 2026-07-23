@@ -9,8 +9,6 @@ load_dotenv(dotenv_path=ENV_PATH)
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 AUDIO_STORAGE_PATH = os.getenv("AUDIO_STORAGE_PATH")
-TRANSCRIPTION_STORAGE_PATH = os.getenv("TRANSCRIPTION_STORAGE_PATH")
-SUMMARY_STORAGE_PATH = os.getenv("SUMMARY_STORAGE_PATH")
 ENABLE_DB_CHECK = os.getenv("ENABLE_DB_CHECK", "false").lower() == "true"
 
 

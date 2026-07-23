@@ -146,8 +146,6 @@ Ejemplo de configuración sin mostrar credenciales reales:
 APP_NAME=ProspectIA
 DATABASE_URL=postgresql://usuario:contraseña@localhost:5432/prospectia_db
 AUDIO_STORAGE_PATH=../storage/audios
-TRANSCRIPTION_STORAGE_PATH=../storage/transcriptions
-SUMMARY_STORAGE_PATH=../storage/summaries
 ```
 
 > Nota: El archivo `.env` no debe compartirse públicamente ni subirse al repositorio, ya que puede contener credenciales o información sensible.

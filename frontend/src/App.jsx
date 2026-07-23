@@ -5,17 +5,25 @@ import CallRegister from "./components/CallRegister";
 import AudioRecorder from "./components/AudioRecorder";
 import "./App.css";
 
+const STEP_LABELS = {
+  register: "Registro",
+  record: "Grabación",
+  process: "Procesamiento",
+  summary: "Resumen",
+};
+
+const STEP_NUMBERS = {
+  register: 1,
+  record: 2,
+  process: 3,
+  summary: 4,
+};
+
 function App() {
   const [currentCall, setCurrentCall] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [currentStep, setCurrentStep] = useState("register");
-  const stepLabels = {
-    register: "Registro",
-    record: "Grabación",
-    process: "Procesamiento",
-    summary: "Resumen",
-  };
-  const stepNumber = ["register", "record", "process", "summary"].indexOf(currentStep) + 1;
+  const stepNumber = STEP_NUMBERS[currentStep];
 
   const handleNewCall = () => {
     setCurrentCall(null);
@@ -57,7 +65,8 @@ function App() {
             </p>
 
             <p className="mobile-step-indicator">
-              Paso {stepNumber} de 4 <span aria-hidden="true">·</span> {stepLabels[currentStep]}
+              Paso {stepNumber} de 4 <span aria-hidden="true">·</span>{" "}
+              {STEP_LABELS[currentStep]}
             </p>
           </div>
         </header>

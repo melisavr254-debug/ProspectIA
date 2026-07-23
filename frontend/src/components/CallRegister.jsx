@@ -20,14 +20,15 @@ export default function CallRegister({ onCallCreated }) {
 
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState("info");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
 
-    setFormData({
-      ...formData,
+    setFormData((currentData) => ({
+      ...currentData,
       [name]: value,
-    });
+    }));
   };
 
   const handleSubmit = async (event) => {
@@ -42,6 +43,7 @@ export default function CallRegister({ onCallCreated }) {
     }
 
     try {
+      setIsSubmitting(true);
       setMessageType("info");
       setMessage("Guardando información de la llamada...");
 
@@ -72,6 +74,8 @@ export default function CallRegister({ onCallCreated }) {
       console.error(error);
       setMessageType("danger");
       setMessage("No fue posible registrar la llamada. Intenta nuevamente.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -161,8 +165,13 @@ export default function CallRegister({ onCallCreated }) {
         </p>
 
         <div className="form-actions">
-          <button type="submit" className="btn-primary">
-            Continuar a grabación
+          <button
+            type="submit"
+            className="btn-primary"
+            disabled={isSubmitting}
+            aria-busy={isSubmitting}
+          >
+            {isSubmitting ? "Guardando..." : "Continuar a grabación"}
           </button>
         </div>
       </form>
