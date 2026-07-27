@@ -7,8 +7,9 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
 from app.config import get_audio_storage_path
-from app.database import get_connection
+from app.database.connection import get_connection
 from app.schemas.call_schema import CallCreate
+from app.services.call_service import CallService
 from app.services.whisper_service import transcribe_audio
 
 
@@ -122,6 +123,11 @@ def _get_call_audio(call_id: int) -> tuple[str | None, Path, str | None]:
 
 @router.post("")
 def create_call(call: CallCreate):
+    return CallService().create_call(call)
+
+
+def _create_call_legacy(call: CallCreate):
+    """Temporary reference retained while validating the Service migration."""
     call_datetime = call.call_datetime or datetime.now()
     company = call.company or "N/A"
 
@@ -162,6 +168,11 @@ def create_call(call: CallCreate):
 
 @router.post("/{call_id}/audio")
 def upload_call_audio(call_id: int, file: UploadFile = File(...)):
+    return CallService().upload_audio(call_id, file)
+
+
+def _upload_call_audio_legacy(call_id: int, file: UploadFile = File(...)):
+    """Temporary reference retained while validating the audio Service migration."""
     media_type = (file.content_type or "").split(";", 1)[0].lower()
     if media_type != "audio/webm":
         raise HTTPException(
@@ -257,12 +268,28 @@ def upload_call_audio(call_id: int, file: UploadFile = File(...)):
 
 @router.get("/{call_id}/audio/stream")
 def stream_call_audio(call_id: int):
+    _, file_path, mime_type = CallService().get_audio(call_id)
+    return FileResponse(path=file_path, media_type=mime_type or "audio/webm")
+
+
+def _stream_call_audio_legacy(call_id: int):
+    """Temporary reference retained while validating the audio Service migration."""
     _, file_path, mime_type = _get_call_audio(call_id)
     return FileResponse(path=file_path, media_type=mime_type or "audio/webm")
 
 
 @router.get("/{call_id}/audio/download")
 def download_call_audio(call_id: int):
+    filename, file_path, mime_type = CallService().get_audio(call_id)
+    return FileResponse(
+        path=file_path,
+        media_type=mime_type or "audio/webm",
+        filename=filename,
+    )
+
+
+def _download_call_audio_legacy(call_id: int):
+    """Temporary reference retained while validating the audio Service migration."""
     filename, file_path, mime_type = _get_call_audio(call_id)
     return FileResponse(
         path=file_path,

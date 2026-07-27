@@ -2,7 +2,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import ENABLE_DB_CHECK, get_cors_origins
-from app.database import test_database_connection
+from app.database.connection import test_database_connection
 from app.routes.calls import router as calls_router
 
 app = FastAPI(
