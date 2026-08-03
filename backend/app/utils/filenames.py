@@ -25,3 +25,8 @@ def generate_audio_name(
         f"{slugify(prospect_name)}_{call_datetime:%Y%m%d_%H%M}_"
         f"call_{call_id}_{str(uuid4())[:8]}.webm"
     )
+
+
+def generate_transcription_name(prospect_name: str) -> str:
+    compact_name = "".join(part.capitalize() for part in slugify(prospect_name).split("_"))
+    return f"Prospecto_{compact_name}_Transcripcion.txt"

@@ -3,6 +3,7 @@ import Sidebar from "./components/Sidebar";
 import WorkflowPanel from "./components/WorkflowPanel";
 import CallRegister from "./components/CallRegister";
 import AudioRecorder from "./components/AudioRecorder";
+import { API_URL } from "./config/api";
 import "./App.css";
 
 const STEP_LABELS = {
@@ -21,22 +22,30 @@ const STEP_NUMBERS = {
 
 function App() {
   const [currentCall, setCurrentCall] = useState(null);
+  const [analysisResult, setAnalysisResult] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [currentStep, setCurrentStep] = useState("register");
   const stepNumber = STEP_NUMBERS[currentStep];
 
   const handleNewCall = () => {
     setCurrentCall(null);
+    setAnalysisResult(null);
     setCurrentStep("register");
   };
 
   const handleCallCreated = (call) => {
     setCurrentCall(call);
+    setAnalysisResult(null);
     setCurrentStep("record");
   };
 
   const handleProcessingStarted = () => {
     setCurrentStep("process");
+  };
+
+  const handleAnalysisReady = (result) => {
+    setAnalysisResult(result);
+    setCurrentStep("summary");
   };
 
   return (
@@ -48,6 +57,7 @@ function App() {
 
       <main className="main-area">
         <button
+          type="button"
           className="mobile-menu-btn"
           onClick={() => setSidebarOpen(true)}
         >
@@ -81,7 +91,11 @@ function App() {
                   <div className="card-title-row">
                     <h2>Detalle de llamada</h2>
 
-                    <button className="btn-secondary" onClick={handleNewCall}>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={handleNewCall}
+                    >
                       Nueva llamada
                     </button>
                   </div>
@@ -109,7 +123,63 @@ function App() {
                 <AudioRecorder
                   callId={currentCall.id}
                   onProcessingStarted={handleProcessingStarted}
+                  onAnalysisReady={handleAnalysisReady}
                 />
+
+                {analysisResult?.summary && (
+                  <section className="content-card analysis-result">
+                    <div className="card-title-row">
+                      <div>
+                        <h2>Resultado IA</h2>
+                        <p>
+                          {analysisResult.summary.status === "analysis_failed"
+                            ? "El audio y la transcripción quedaron guardados, pero el análisis no pudo completarse."
+                            : "Revisa el resumen antes de registrarlo en el CRM."}
+                        </p>
+                      </div>
+
+                      <a
+                        className="btn-secondary"
+                        href={`${API_URL}${analysisResult.transcription_download_url}`}
+                      >
+                        Descargar transcripción TXT
+                      </a>
+                    </div>
+
+                    {analysisResult.summary.status === "analysis_failed" ? (
+                      <div className="summary-grid">
+                        <p>
+                          <strong>Estado:</strong> Pendiente de análisis
+                        </p>
+                        <p>
+                          <strong>Mensaje:</strong> {analysisResult.summary.message}
+                        </p>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="summary-grid">
+                          <p>
+                            <strong>Diagnóstico:</strong>{" "}
+                            {analysisResult.summary.diagnosis}
+                          </p>
+                          <p>
+                            <strong>Puntuación:</strong> {analysisResult.summary.score} / 15
+                          </p>
+                        </div>
+
+                        <label className="analysis-summary-label" htmlFor="ai-summary">
+                          Resumen para CRM
+                        </label>
+                        <textarea
+                          id="ai-summary"
+                          className="analysis-summary-text"
+                          value={analysisResult.summary.summary}
+                          readOnly
+                        />
+                      </>
+                    )}
+                  </section>
+                )}
               </>
             )}
           </div>

@@ -10,6 +10,11 @@ load_dotenv(dotenv_path=ENV_PATH)
 DATABASE_URL = os.getenv("DATABASE_URL")
 AUDIO_STORAGE_PATH = os.getenv("AUDIO_STORAGE_PATH")
 ENABLE_DB_CHECK = os.getenv("ENABLE_DB_CHECK", "false").lower() == "true"
+AI_PROVIDER = os.getenv("AI_PROVIDER")
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
+OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL")
+OPENROUTER_URL = os.getenv("OPENROUTER_URL", "https://openrouter.ai/api/v1")
+OPENROUTER_TIMEOUT = int(os.getenv("OPENROUTER_TIMEOUT", "60"))
 
 
 def get_cors_origins() -> list[str]:

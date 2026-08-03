@@ -1,19 +1,36 @@
+from dataclasses import dataclass
 from pathlib import Path
 
 from fastapi import HTTPException, UploadFile
+from fastapi.responses import FileResponse
 
 from app.config import get_audio_storage_path
-from app.utils.validators import validate_audio_chunk, validate_audio_size
+from app.utils.validators import (
+    validate_audio_chunk,
+    validate_audio_media_type,
+    validate_audio_size,
+)
 
 
 UPLOAD_CHUNK_SIZE_BYTES = 1024 * 1024
 
 
+@dataclass(frozen=True)
+class AudioMetadata:
+    filename: str
+    path: Path
+    media_type: str
+    size_bytes: int
+
+
 class AudioService:
+    """Owns file-system operations for call recordings."""
+
     def __init__(self, storage_path: Path | None = None):
         self.storage_path = (storage_path or get_audio_storage_path()).resolve()
 
-    def save(self, file: UploadFile, filename: str) -> tuple[Path, int]:
+    def save(self, file: UploadFile, filename: str) -> AudioMetadata:
+        media_type = validate_audio_media_type(file.content_type)
         self.storage_path.mkdir(parents=True, exist_ok=True)
         file_path = self.storage_path / filename
         file_size = 0
@@ -31,18 +48,29 @@ class AudioService:
             validate_audio_size(file_size)
         except Exception:
             if file_created:
-                self.remove(file_path)
+                self.delete(file_path)
             raise
 
-        return file_path, file_size
+        return AudioMetadata(
+            filename=filename,
+            path=file_path,
+            media_type=media_type,
+            size_bytes=file_size,
+        )
 
-    def remove(self, file_path: Path) -> None:
+    def delete(self, file_path: Path) -> None:
         try:
             file_path.unlink(missing_ok=True)
         except OSError:
             pass
 
-    def get_stored_path(self, audio_path: str) -> Path:
+    def exists(self, audio_path: str | Path) -> bool:
+        try:
+            return self.get_stored_path(audio_path).is_file()
+        except HTTPException:
+            return False
+
+    def get_stored_path(self, audio_path: str | Path) -> Path:
         path = Path(audio_path).resolve()
 
         try:
@@ -57,3 +85,30 @@ class AudioService:
             raise HTTPException(status_code=404, detail="Archivo de audio no disponible")
 
         return path
+
+    def read_metadata(
+        self,
+        audio_path: str | Path,
+        *,
+        filename: str | None = None,
+        media_type: str | None = None,
+    ) -> AudioMetadata:
+        path = self.get_stored_path(audio_path)
+        return AudioMetadata(
+            filename=filename or path.name,
+            path=path,
+            media_type=media_type or "audio/webm",
+            size_bytes=path.stat().st_size,
+        )
+
+    @staticmethod
+    def stream(audio: AudioMetadata) -> FileResponse:
+        return FileResponse(path=audio.path, media_type=audio.media_type)
+
+    @staticmethod
+    def download(audio: AudioMetadata) -> FileResponse:
+        return FileResponse(
+            path=audio.path,
+            media_type=audio.media_type,
+            filename=audio.filename,
+        )

@@ -358,6 +358,37 @@ textarea {
   border-left: 5px solid #0f766e;
 }
 
+.analysis-result {
+  border-left: 5px solid #f59e0b;
+}
+
+.analysis-result .btn-secondary {
+  display: inline-block;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.analysis-summary-label {
+  display: block;
+  margin-top: 20px;
+  color: #334155;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.analysis-summary-text {
+  width: 100%;
+  min-height: 180px;
+  margin-top: 8px;
+  padding: 12px 13px;
+  resize: vertical;
+  border: 1px solid rgba(203, 213, 225, 0.95);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.86);
+  color: #111827;
+  line-height: 1.5;
+}
+
 .summary-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

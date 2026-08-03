@@ -1,7 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { API_URL } from "../config/api";
 
-export default function AudioRecorder({ callId, onProcessingStarted }) {
+const formatTime = (value) => {
+  const minutes = Math.floor(value / 60);
+  const secs = value % 60;
+
+  return `${String(minutes).padStart(2, "0")}:${String(secs).padStart(
+    2,
+    "0"
+  )}`;
+};
+
+export default function AudioRecorder({
+  callId,
+  onProcessingStarted,
+  onAnalysisReady,
+}) {
   const mediaRecorderRef = useRef(null);
   const chunksRef = useRef([]);
   const streamRef = useRef(null);
@@ -22,16 +36,6 @@ export default function AudioRecorder({ callId, onProcessingStarted }) {
       if (audioUrl) URL.revokeObjectURL(audioUrl);
     };
   }, [audioUrl]);
-
-  const formatTime = (value) => {
-    const minutes = Math.floor(value / 60);
-    const secs = value % 60;
-
-    return `${String(minutes).padStart(2, "0")}:${String(secs).padStart(
-      2,
-      "0"
-    )}`;
-  };
 
   const startTimer = () => {
     setSeconds(0);
@@ -191,18 +195,36 @@ export default function AudioRecorder({ callId, onProcessingStarted }) {
         signal: controller.signal,
       });
 
-      const data = await response.json().catch(() => ({}));
-
       if (!response.ok) {
-        throw new Error(data.detail || "Error al enviar el audio");
+        let errorMessage = "Error al enviar el audio";
+
+        try {
+          const errorData = await response.json();
+          if (errorData?.detail) {
+            errorMessage = errorData.detail;
+          }
+        } catch {
+          // Fall back to the default error message when the server returns no JSON.
+        }
+
+        throw new Error(errorMessage);
       }
+
+      const data = await response.json().catch(() => ({}));
 
       if (isMountedRef.current) {
         // The server copy is now the preview source, so release the local Blob.
         setAudioUrl("");
         setSavedAudioUrl(`${API_URL}${data.stream_url}`);
-        setMessageType("success");
-        setMessage("La grabación se procesó correctamente.");
+        onAnalysisReady?.(data);
+
+        const isPartialFailure = data?.summary?.status === "analysis_failed";
+        setMessageType(isPartialFailure ? "warning" : "success");
+        setMessage(
+          isPartialFailure
+            ? "Audio y transcripción guardados, pero no fue posible generar el análisis con IA."
+            : "La grabación se procesó correctamente."
+        );
       }
     } catch (error) {
       console.error(error);

@@ -1,26 +1,35 @@
 from datetime import datetime
-from pathlib import Path
 
 from fastapi import HTTPException, UploadFile
+from fastapi.responses import PlainTextResponse
 
+from app.ai.summary_service import CallSummaryInput, SummaryService
 from app.repositories.call_repository import CallRepository
+from app.schemas.audio_response import AudioResponse
+from app.schemas.call_response import CallResponse
 from app.schemas.call_schema import CallCreate
-from app.services.audio_service import AudioService
-from app.services.whisper_service import transcribe_audio
-from app.utils.filenames import generate_audio_name
-from app.utils.validators import validate_audio_media_type
+from app.schemas.summary_response import SummaryResponse
+from app.services.audio_service import AudioMetadata, AudioService
+from app.services.whisper_service import WhisperService
+from app.utils.filenames import generate_audio_name, generate_transcription_name
 
 
 class CallService:
+    """Coordinates call persistence, audio, transcription, and AI analysis."""
+
     def __init__(
         self,
         repository: CallRepository | None = None,
         audio_service: AudioService | None = None,
+        whisper_service: WhisperService | None = None,
+        summary_service: SummaryService | None = None,
     ):
         self.repository = repository or CallRepository()
         self.audio_service = audio_service or AudioService()
+        self.whisper_service = whisper_service or WhisperService()
+        self.summary_service = summary_service or SummaryService()
 
-    def create_call(self, call: CallCreate):
+    def create_call(self, call: CallCreate) -> CallResponse:
         call_datetime = call.call_datetime or datetime.now()
         company = call.company or "N/A"
         row = self.repository.create_call(
@@ -32,19 +41,18 @@ class CallService:
             initial_notes=call.initial_notes,
         )
 
-        return {
-            "id": row[0],
-            "prospect_name": row[1],
-            "phone": row[2],
-            "company": row[3],
-            "setter": row[4],
-            "call_datetime": row[5],
-            "status": row[6],
-            "message": "Llamada registrada correctamente",
-        }
+        return CallResponse(
+            id=row[0],
+            prospect_name=row[1],
+            phone=row[2],
+            company=row[3],
+            setter=row[4],
+            call_datetime=row[5],
+            status=row[6],
+            message="Llamada registrada correctamente",
+        )
 
-    def upload_audio(self, call_id: int, file: UploadFile):
-        media_type = validate_audio_media_type(file.content_type)
+    def upload_audio(self, call_id: int, file: UploadFile) -> AudioResponse:
         call_data = self.repository.get_recording_context(call_id)
         if not call_data:
             raise HTTPException(status_code=404, detail="No existe la llamada registrada")
@@ -56,7 +64,7 @@ class CallService:
         )
 
         try:
-            file_path, file_size = self.audio_service.save(file, filename)
+            audio = self.audio_service.save(file, filename)
         except HTTPException:
             raise
         except OSError as exc:
@@ -66,9 +74,9 @@ class CallService:
             ) from exc
 
         try:
-            transcription = transcribe_audio(str(file_path))
+            transcription = self.whisper_service.transcribe(str(audio.path))
         except Exception as exc:
-            self.audio_service.remove(file_path)
+            self.audio_service.delete(audio.path)
             raise HTTPException(
                 status_code=500,
                 detail="No fue posible transcribir el audio",
@@ -78,29 +86,103 @@ class CallService:
             row = self.repository.update_audio(
                 call_id=call_id,
                 filename=filename,
-                audio_path=str(file_path),
-                mime_type=media_type,
-                size_bytes=file_size,
-                transcription=transcription,
+                audio_path=str(audio.path),
+                mime_type=audio.media_type,
+                size_bytes=audio.size_bytes,
+                duration_seconds=transcription.duration_seconds,
+                transcription=transcription.text,
             )
         except Exception as exc:
-            self.audio_service.remove(file_path)
+            self.audio_service.delete(audio.path)
             raise HTTPException(
                 status_code=500,
                 detail="No fue posible actualizar la llamada",
             ) from exc
 
-        return {
-            "call_id": row[0],
-            "filename": row[1],
-            "audio_path": row[2],
-            "status": row[3],
-            "stream_url": f"/api/calls/{call_id}/audio/stream",
-            "download_url": f"/api/calls/{call_id}/audio/download",
-            "message": "Audio guardado y transcripción generada correctamente",
-        }
+        analysis_context = self.repository.get_analysis_context(call_id)
+        if not analysis_context:
+            raise HTTPException(status_code=404, detail="Llamada no encontrada")
 
-    def get_audio(self, call_id: int) -> tuple[str | None, Path, str | None]:
+        try:
+            analysis = self.summary_service.analyze(
+                CallSummaryInput(
+                    setter_name=analysis_context[0],
+                    prospect_name=analysis_context[1],
+                    company=analysis_context[2],
+                    phone=analysis_context[3],
+                    call_datetime=analysis_context[4],
+                    duration=self._format_duration(transcription.duration_seconds),
+                ),
+                transcription.text,
+            )
+            diagnosis = analysis["diagnostico_prospecto"]
+            analysis_row = self.repository.save_ai_analysis(
+                call_id=call_id,
+                ai_summary=analysis["resumen_para_crm"],
+                analysis=analysis,
+                score=diagnosis["puntuacion_total"],
+                diagnosis=diagnosis["diagnostico"],
+            )
+        except Exception:
+            try:
+                self.repository.change_status(call_id, "analysis_failed")
+            except Exception:
+                pass
+
+            summary = SummaryResponse(
+                call_id=call_id,
+                summary="",
+                score=0,
+                diagnosis="No disponible",
+                generated_at=None,
+                status="analysis_failed",
+                message=(
+                    "Audio y transcripción guardados; no fue posible generar "
+                    "el análisis con IA."
+                ),
+            )
+            return AudioResponse(
+                call_id=row[0],
+                filename=row[1],
+                audio_path=row[2],
+                status=summary.status,
+                stream_url=f"/api/calls/{call_id}/audio/stream",
+                download_url=f"/api/calls/{call_id}/audio/download",
+                transcription_download_url=(
+                    f"/api/calls/{call_id}/transcription/download"
+                ),
+                summary=summary,
+                message=summary.message,
+            )
+
+        if not analysis_row:
+            raise HTTPException(status_code=404, detail="Llamada no encontrada")
+
+        summary = SummaryResponse(
+            call_id=analysis_row[0],
+            summary=analysis_row[1],
+            score=analysis_row[2],
+            diagnosis=analysis_row[3],
+            generated_at=analysis_row[4],
+            status=analysis_row[5],
+            message="Análisis generado correctamente",
+        )
+
+        return AudioResponse(
+            call_id=row[0],
+            filename=row[1],
+            audio_path=row[2],
+            status=summary.status,
+            stream_url=f"/api/calls/{call_id}/audio/stream",
+            download_url=f"/api/calls/{call_id}/audio/download",
+            transcription_download_url=(
+                f"/api/calls/{call_id}/transcription/download"
+            ),
+            summary=summary,
+            message="Audio, transcripción y análisis generados correctamente",
+        )
+
+    def get_audio_metadata(self, call_id: int) -> AudioMetadata:
         row = self.repository.get_audio(call_id)
         if not row:
             raise HTTPException(status_code=404, detail="Llamada no encontrada")
@@ -109,4 +191,70 @@ class CallService:
         if not audio_path:
             raise HTTPException(status_code=404, detail="Archivo de audio no disponible")
 
-        return filename, self.audio_service.get_stored_path(audio_path), mime_type
+        return self.audio_service.read_metadata(
+            audio_path,
+            filename=filename,
+            media_type=mime_type,
+        )
+
+    def stream_audio(self, call_id: int):
+        return self.audio_service.stream(self.get_audio_metadata(call_id))
+
+    def download_audio(self, call_id: int):
+        return self.audio_service.download(self.get_audio_metadata(call_id))
+
+    def download_transcription(self, call_id: int) -> PlainTextResponse:
+        row = self.repository.get_transcription_download_data(call_id)
+        if not row:
+            raise HTTPException(status_code=404, detail="Llamada no encontrada")
+
+        (
+            prospect_name,
+            setter,
+            company,
+            call_datetime,
+            duration_seconds,
+            transcription,
+            analysis,
+        ) = row
+        if not transcription:
+            raise HTTPException(status_code=404, detail="Transcripción no disponible")
+
+        call_date = (
+            call_datetime.strftime("%d/%m/%Y %H:%M")
+            if call_datetime
+            else "No registrada"
+        )
+        content = "\n".join(
+            (
+                f"Setter: {setter or 'No registrado'}",
+                f"Prospecto: {prospect_name or 'No registrado'}",
+                f"Empresa: {company or 'No registrada'}",
+                f"Fecha: {call_date}",
+                f"Duración: {self._format_duration(duration_seconds)}",
+                "",
+                "--------------------------------",
+                "TRANSCRIPCIÓN",
+                "--------------------------------",
+                "",
+                transcription,
+                "",
+            )
+        )
+        filename = generate_transcription_name(prospect_name or "prospecto")
+        return PlainTextResponse(
+            content=content,
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+
+    @staticmethod
+    def _format_duration(duration_seconds: float | None) -> str:
+        if duration_seconds is None:
+            return "No registrada"
+
+        total_seconds = round(duration_seconds)
+        hours, remainder = divmod(total_seconds, 3600)
+        minutes, seconds = divmod(remainder, 60)
+        if hours:
+            return f"{hours:02}:{minutes:02}:{seconds:02}"
+        return f"{minutes:02}:{seconds:02}"

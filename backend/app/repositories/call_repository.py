@@ -1,9 +1,13 @@
+import json
 from datetime import datetime
+from typing import Any
 
 from app.database.connection import get_connection
 
 
 class CallRepository:
+    """Contains focused persistence operations for the calls table."""
+
     def create_call(
         self,
         *,
@@ -37,49 +41,36 @@ class CallRepository:
                 )
                 return cursor.fetchone()
 
+    def get_by_id(self, call_id: int):
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT
+                        id, prospect_name, phone, company, setter, call_datetime,
+                        initial_notes, audio_filename, audio_path, audio_mime_type,
+                        audio_size_bytes, audio_duration_seconds, transcription,
+                        ai_summary, crm_summary, ai_json,
+                        ai_score, ai_diagnosis, analysis_date, status, created_at, updated_at
+                    FROM calls
+                    WHERE id = %s;
+                    """,
+                    (call_id,),
+                )
+                return cursor.fetchone()
+
+    def exists(self, call_id: int) -> bool:
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute("SELECT EXISTS(SELECT 1 FROM calls WHERE id = %s);", (call_id,))
+                return cursor.fetchone()[0]
+
     def get_recording_context(self, call_id: int):
         with get_connection() as conn:
             with conn.cursor() as cursor:
                 cursor.execute(
                     "SELECT prospect_name, call_datetime FROM calls WHERE id = %s;",
                     (call_id,),
-                )
-                return cursor.fetchone()
-
-    def update_audio(
-        self,
-        *,
-        call_id: int,
-        filename: str,
-        audio_path: str,
-        mime_type: str,
-        size_bytes: int,
-        transcription: str,
-    ):
-        with get_connection() as conn:
-            with conn.cursor() as cursor:
-                cursor.execute(
-                    """
-                    UPDATE calls
-                    SET audio_filename = %s,
-                        audio_path = %s,
-                        audio_mime_type = %s,
-                        audio_size_bytes = %s,
-                        transcription = %s,
-                        status = %s,
-                        updated_at = CURRENT_TIMESTAMP
-                    WHERE id = %s
-                    RETURNING id, audio_filename, audio_path, status;
-                    """,
-                    (
-                        filename,
-                        audio_path,
-                        mime_type,
-                        size_bytes,
-                        transcription,
-                        "transcribed",
-                        call_id,
-                    ),
                 )
                 return cursor.fetchone()
 
@@ -95,3 +86,184 @@ class CallRepository:
                     (call_id,),
                 )
                 return cursor.fetchone()
+
+    def get_analysis_context(self, call_id: int):
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT setter, prospect_name, company, phone, call_datetime
+                    FROM calls
+                    WHERE id = %s;
+                    """,
+                    (call_id,),
+                )
+                return cursor.fetchone()
+
+    def update_audio(
+        self,
+        *,
+        call_id: int,
+        filename: str,
+        audio_path: str,
+        mime_type: str,
+        size_bytes: int,
+        duration_seconds: float | None,
+        transcription: str,
+    ):
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    UPDATE calls
+                    SET audio_filename = %s,
+                        audio_path = %s,
+                        audio_mime_type = %s,
+                        audio_size_bytes = %s,
+                        audio_duration_seconds = %s,
+                        transcription = %s,
+                        status = %s,
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE id = %s
+                    RETURNING id, audio_filename, audio_path, status;
+                    """,
+                    (
+                        filename,
+                        audio_path,
+                        mime_type,
+                        size_bytes,
+                        duration_seconds,
+                        transcription,
+                        "transcribed",
+                        call_id,
+                    ),
+                )
+                return cursor.fetchone()
+
+    def save_ai_analysis(
+        self,
+        *,
+        call_id: int,
+        ai_summary: str,
+        analysis: dict[str, Any],
+        score: int,
+        diagnosis: str,
+    ):
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    UPDATE calls
+                    SET ai_summary = %s,
+                        crm_summary = %s,
+                        ai_json = %s::jsonb,
+                        ai_score = %s,
+                        ai_diagnosis = %s,
+                        analysis_date = CURRENT_TIMESTAMP,
+                        status = %s,
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE id = %s
+                    RETURNING
+                        id, ai_summary, ai_score, ai_diagnosis,
+                        analysis_date, status;
+                    """,
+                    (
+                        ai_summary,
+                        ai_summary,
+                        json.dumps(analysis, ensure_ascii=False),
+                        score,
+                        diagnosis,
+                        "analyzed",
+                        call_id,
+                    ),
+                )
+                return cursor.fetchone()
+
+    def get_ai_analysis(self, call_id: int):
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT id, ai_summary, crm_summary, ai_json, ai_score,
+                           ai_diagnosis, analysis_date, status
+                    FROM calls
+                    WHERE id = %s;
+                    """,
+                    (call_id,),
+                )
+                return cursor.fetchone()
+
+    def update_crm_summary(self, call_id: int, crm_summary: str):
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    UPDATE calls
+                    SET crm_summary = %s, updated_at = CURRENT_TIMESTAMP
+                    WHERE id = %s
+                    RETURNING id, crm_summary, status;
+                    """,
+                    (crm_summary, call_id),
+                )
+                return cursor.fetchone()
+
+    def get_transcription_download_data(self, call_id: int):
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT prospect_name, setter, company, call_datetime,
+                           audio_duration_seconds, transcription, ai_json
+                    FROM calls
+                    WHERE id = %s;
+                    """,
+                    (call_id,),
+                )
+                return cursor.fetchone()
+
+    def change_status(self, call_id: int, status: str):
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    UPDATE calls
+                    SET status = %s, updated_at = CURRENT_TIMESTAMP
+                    WHERE id = %s
+                    RETURNING id, status;
+                    """,
+                    (status, call_id),
+                )
+                return cursor.fetchone()
+
+    def list_calls(self, limit: int = 50, offset: int = 0):
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT id, prospect_name, phone, company, setter, call_datetime, status
+                    FROM calls
+                    ORDER BY call_datetime DESC, id DESC
+                    LIMIT %s OFFSET %s;
+                    """,
+                    (limit, offset),
+                )
+                return cursor.fetchall()
+
+    def search(self, query: str, limit: int = 50):
+        pattern = f"%{query.strip()}%"
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT id, prospect_name, phone, company, setter, call_datetime, status
+                    FROM calls
+                    WHERE prospect_name ILIKE %s
+                       OR phone ILIKE %s
+                       OR company ILIKE %s
+                       OR setter ILIKE %s
+                    ORDER BY call_datetime DESC, id DESC
+                    LIMIT %s;
+                    """,
+                    (pattern, pattern, pattern, pattern, limit),
+                )
+                return cursor.fetchall()
