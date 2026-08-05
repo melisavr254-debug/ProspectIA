@@ -22,6 +22,10 @@ export default function AudioRecorder({
   const intervalRef = useRef(null);
   const isMountedRef = useRef(true);
   const uploadAbortControllerRef = useRef(null);
+  const analyserRef = useRef(null);
+  const audioContextRef = useRef(null);
+  const animationRef = useRef(null);
+  const canvasRef = useRef(null);
 
   const [recording, setRecording] = useState(false);
   const [audioUrl, setAudioUrl] = useState("");
@@ -33,17 +37,11 @@ export default function AudioRecorder({
 
   useEffect(() => {
     return () => {
-      if (audioUrl) URL.revokeObjectURL(audioUrl);
+      if (audioUrl) {
+        URL.revokeObjectURL(audioUrl);
+      }
     };
   }, [audioUrl]);
-
-  const startTimer = () => {
-    setSeconds(0);
-
-    intervalRef.current = setInterval(() => {
-      setSeconds((prev) => prev + 1);
-    }, 1000);
-  };
 
   const stopTimer = () => {
     if (intervalRef.current) {
@@ -52,9 +50,31 @@ export default function AudioRecorder({
     }
   };
 
+  const startTimer = () => {
+    setSeconds(0);
+    stopTimer();
+
+    intervalRef.current = setInterval(() => {
+      setSeconds((prev) => prev + 1);
+    }, 1000);
+  };
+
   const stopMicrophone = () => {
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
+  };
+
+  const stopWaveform = () => {
+    if (animationRef.current) {
+      cancelAnimationFrame(animationRef.current);
+      animationRef.current = null;
+    }
+
+    if (audioContextRef.current) {
+      audioContextRef.current.close().catch(() => {});
+      audioContextRef.current = null;
+      analyserRef.current = null;
+    }
   };
 
   useEffect(() => {
@@ -73,8 +93,75 @@ export default function AudioRecorder({
 
       chunksRef.current = [];
       stopMicrophone();
+      stopWaveform();
     };
   }, []);
+
+  const drawWaveform = () => {
+    const canvas = canvasRef.current;
+    const analyser = analyserRef.current;
+
+    if (!canvas || !analyser) {
+      animationRef.current = requestAnimationFrame(drawWaveform);
+      return;
+    }
+
+    const ctx = canvas.getContext("2d");
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    const dpr = window.devicePixelRatio || 1;
+
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const bufferLength = analyser.fftSize;
+    const dataArray = new Uint8Array(bufferLength);
+    analyser.getByteTimeDomainData(dataArray);
+
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = "rgba(238, 243, 248, 0.9)";
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = recording ? "#0f766e" : "#64748b";
+    ctx.beginPath();
+
+    const sliceWidth = width / bufferLength;
+    let x = 0;
+
+    for (let i = 0; i < bufferLength; i += 1) {
+      const v = dataArray[i] / 128.0;
+      const y = (v * height) / 2;
+
+      if (i === 0) {
+        ctx.moveTo(x, y);
+      } else {
+        ctx.lineTo(x, y);
+      }
+
+      x += sliceWidth;
+    }
+
+    ctx.lineTo(width, height / 2);
+    ctx.stroke();
+    animationRef.current = requestAnimationFrame(drawWaveform);
+  };
+
+  const setupWaveform = (stream) => {
+    stopWaveform();
+
+    const audioContext = new AudioContext();
+    const source = audioContext.createMediaStreamSource(stream);
+    const analyser = audioContext.createAnalyser();
+
+    analyser.fftSize = 2048;
+    source.connect(analyser);
+    analyserRef.current = analyser;
+    audioContextRef.current = audioContext;
+
+    animationRef.current = requestAnimationFrame(drawWaveform);
+  };
 
   const startRecording = async () => {
     try {
@@ -105,13 +192,13 @@ export default function AudioRecorder({
       });
 
       streamRef.current = stream;
+      setupWaveform(stream);
 
       const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
         ? "audio/webm;codecs=opus"
         : "audio/webm";
 
       const mediaRecorder = new MediaRecorder(stream, { mimeType });
-
       mediaRecorderRef.current = mediaRecorder;
       chunksRef.current = [];
 
@@ -130,6 +217,7 @@ export default function AudioRecorder({
           return;
         }
 
+        stopWaveform();
         const blob = new Blob(chunks, {
           type: mimeType,
         });
@@ -145,11 +233,10 @@ export default function AudioRecorder({
       mediaRecorder.start();
       setRecording(true);
       startTimer();
-
-      setMessage("");
     } catch (error) {
       console.error(error);
       stopMicrophone();
+      stopWaveform();
       setMessageType("danger");
       setMessage(
         "No se pudo activar el micrófono. Verifica los permisos del navegador."
@@ -213,7 +300,6 @@ export default function AudioRecorder({
       const data = await response.json().catch(() => ({}));
 
       if (isMountedRef.current) {
-        // The server copy is now the preview source, so release the local Blob.
         setAudioUrl("");
         setSavedAudioUrl(`${API_URL}${data.stream_url}`);
         onAnalysisReady?.(data);
@@ -244,22 +330,45 @@ export default function AudioRecorder({
   };
 
   return (
-    <section className="recording-panel content-card">
-      <h2>Grabación de audio</h2>
+    <section className="recording-panel content-card recording-card">
+      <div className="recording-card-header">
+        <div>
+          <p className="recording-card-label">Grabación de audio</p>
+          <div className={`recording-badge ${recording ? "active" : ""}`}>
+            {recording
+              ? "● GRABANDO"
+              : processing
+              ? "● PROCESANDO"
+              : savedAudioUrl
+              ? "AUDIO PROCESADO"
+              : audioUrl
+              ? "AUDIO DISPONIBLE"
+              : "LISTO PARA GRABAR"}
+          </div>
+        </div>
 
-      <div className={`recording-badge ${recording ? "active" : ""}`}>
-        {recording
-          ? "● GRABANDO"
-          : processing
-          ? "● PROCESANDO"
-          : savedAudioUrl
-          ? "AUDIO PROCESADO"
-          : audioUrl
-          ? "AUDIO DISPONIBLE"
-          : "LISTO PARA GRABAR"}
+        <div className="recording-meta">
+          <span className="recording-meta-label">Duración</span>
+          <strong className="timer">{formatTime(seconds)}</strong>
+        </div>
       </div>
 
-      <div className="timer">{formatTime(seconds)}</div>
+      <div className="waveform-shell">
+        <canvas ref={canvasRef} className="waveform-canvas" />
+        <p className="waveform-label">
+          {recording
+            ? "Escuchando tu voz en tiempo real"
+            : processing
+            ? "Procesando audio..."
+            : "Visualización en vivo de la grabación"}
+        </p>
+      </div>
+
+      {processing && (
+        <div className="processing-meter">
+          <div className="processing-bar" />
+        </div>
+      )}
 
       <div className="recorder-controls">
         {!recording ? (
@@ -278,16 +387,30 @@ export default function AudioRecorder({
         )}
       </div>
 
-      {audioUrl && !savedAudioUrl && (
-        <div className="audio-preview">
-          <audio controls src={audioUrl}></audio>
-        </div>
-      )}
+      {(audioUrl || savedAudioUrl) && (
+        <section className="preview-card">
+          <div className="preview-card-header">
+            <div>
+              <h3>Audio grabado</h3>
+              <p>
+                {savedAudioUrl
+                  ? "Este audio ya fue guardado y está listo para reproducir."
+                  : "Vista previa local del audio antes de completar el análisis."}
+              </p>
+            </div>
+            {(savedAudioUrl || audioUrl) && (
+              <a
+                className="btn-secondary"
+                href={savedAudioUrl || audioUrl}
+                download
+              >
+                Descargar
+              </a>
+            )}
+          </div>
 
-      {savedAudioUrl && (
-        <div className="audio-preview">
-          <audio controls src={savedAudioUrl}></audio>
-        </div>
+          <audio controls src={savedAudioUrl || audioUrl} />
+        </section>
       )}
 
       {message && <div className={`alert alert-${messageType}`}>{message}</div>}

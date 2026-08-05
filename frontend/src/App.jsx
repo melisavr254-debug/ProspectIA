@@ -24,6 +24,8 @@ function App() {
   const [currentCall, setCurrentCall] = useState(null);
   const [analysisResult, setAnalysisResult] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [copyStatus, setCopyStatus] = useState("");
   const [currentStep, setCurrentStep] = useState("register");
   const stepNumber = STEP_NUMBERS[currentStep];
 
@@ -31,6 +33,28 @@ function App() {
     setCurrentCall(null);
     setAnalysisResult(null);
     setCurrentStep("register");
+  };
+
+  const handleToggleSidebar = () => {
+    setSidebarCollapsed((prev) => !prev);
+  };
+
+  const handleCopySummary = async () => {
+    const summaryText = analysisResult?.summary?.summary;
+    if (!summaryText) {
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(summaryText);
+      setCopyStatus("Resumen copiado al portapapeles.");
+    } catch {
+      setCopyStatus("No se pudo copiar el resumen.");
+    }
+
+    window.setTimeout(() => {
+      setCopyStatus("");
+    }, 2500);
   };
 
   const handleCallCreated = (call) => {
@@ -49,13 +73,15 @@ function App() {
   };
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${sidebarCollapsed ? "collapsed" : ""}`}>
       <Sidebar
         isOpen={sidebarOpen}
+        collapsed={sidebarCollapsed}
         onClose={() => setSidebarOpen(false)}
+        onToggleCollapse={handleToggleSidebar}
       />
 
-      <main className="main-area">
+      <main className={`main-area ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
         <button
           type="button"
           className="mobile-menu-btn"
@@ -78,6 +104,12 @@ function App() {
               Paso {stepNumber} de 4 <span aria-hidden="true">·</span>{" "}
               {STEP_LABELS[currentStep]}
             </p>
+          </div>
+
+          <div className="page-actions">
+            <button type="button" className="btn-primary" onClick={handleNewCall}>
+              + Nueva llamada
+            </button>
           </div>
         </header>
 
@@ -138,13 +170,30 @@ function App() {
                         </p>
                       </div>
 
-                      <a
-                        className="btn-secondary"
-                        href={`${API_URL}${analysisResult.transcription_download_url}`}
-                      >
-                        Descargar transcripción TXT
-                      </a>
+                      <div className="analysis-actions">
+                        <button
+                          type="button"
+                          className="icon-action-btn"
+                          onClick={handleCopySummary}
+                          disabled={!analysisResult.summary.summary}
+                          aria-label="Copiar resumen"
+                        >
+                          <span className="icon">📋</span>
+                        </button>
+
+                        <a
+                          className="icon-action-btn"
+                          href={`${API_URL}${analysisResult.transcription_download_url}`}
+                          aria-label="Descargar transcripción"
+                        >
+                          <span className="icon">⬇️</span>
+                        </a>
+                      </div>
                     </div>
+
+                    {copyStatus && (
+                      <p className="copy-feedback">{copyStatus}</p>
+                    )}
 
                     {analysisResult.summary.status === "analysis_failed" ? (
                       <div className="summary-grid">
