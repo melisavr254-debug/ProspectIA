@@ -178,16 +178,11 @@ function App() {
                           disabled={!analysisResult.summary.summary}
                           aria-label="Copiar resumen"
                         >
-                          <span className="icon">📋</span>
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M9 9H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-2" stroke="#0f172a" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
+                            <rect x="9" y="3" width="11" height="11" rx="2" stroke="#0f172a" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
+                          </svg>
                         </button>
-
-                        <a
-                          className="icon-action-btn"
-                          href={`${API_URL}${analysisResult.transcription_download_url}`}
-                          aria-label="Descargar transcripción"
-                        >
-                          <span className="icon">⬇️</span>
-                        </a>
                       </div>
                     </div>
 

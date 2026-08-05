@@ -107,61 +107,101 @@ export default function AudioRecorder({
     }
 
     const ctx = canvas.getContext("2d");
-    const width = canvas.clientWidth;
-    const height = canvas.clientHeight;
     const dpr = window.devicePixelRatio || 1;
+    const width = Math.max(1, canvas.clientWidth);
+    const height = Math.max(1, canvas.clientHeight);
 
-    canvas.width = width * dpr;
-    canvas.height = height * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    const bufferLength = analyser.fftSize;
-    const dataArray = new Uint8Array(bufferLength);
-    analyser.getByteTimeDomainData(dataArray);
-
-    ctx.clearRect(0, 0, width, height);
-    ctx.fillStyle = "rgba(238, 243, 248, 0.9)";
-    ctx.fillRect(0, 0, width, height);
-
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = recording ? "#0f766e" : "#64748b";
-    ctx.beginPath();
-
-    const sliceWidth = width / bufferLength;
-    let x = 0;
-
-    for (let i = 0; i < bufferLength; i += 1) {
-      const v = dataArray[i] / 128.0;
-      const y = (v * height) / 2;
-
-      if (i === 0) {
-        ctx.moveTo(x, y);
-      } else {
-        ctx.lineTo(x, y);
-      }
-
-      x += sliceWidth;
+    // Resize backing store for crisp rendering on HiDPI screens
+    if (canvas.width !== Math.floor(width * dpr) || canvas.height !== Math.floor(height * dpr)) {
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
-    ctx.lineTo(width, height / 2);
-    ctx.stroke();
+    const bufferLength = analyser.frequencyBinCount;
+    const dataArray = new Uint8Array(bufferLength);
+    analyser.getByteFrequencyData(dataArray);
+
+    // Background
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = "rgba(248, 250, 252, 1)";
+    ctx.fillRect(0, 0, width, height);
+
+    // Draw bars centered vertically
+    const gap = 4;
+    const barWidth = Math.max(3, Math.floor((width - gap * (bufferLength - 1)) / bufferLength));
+    let x = 0;
+    for (let i = 0; i < bufferLength; i++) {
+      const v = dataArray[i] / 255; // 0..1
+      const barH = Math.max(4, v * (height * 0.65));
+      const y = (height - barH) / 2;
+
+      ctx.fillStyle = recording ? "#0f766e" : "#94a3b8";
+      // Rounded rect helper
+      const r = Math.min(8, Math.floor(barWidth / 2));
+      roundedRect(ctx, x, y, barWidth, barH, r);
+      ctx.fill();
+
+      x += barWidth + gap;
+    }
+
     animationRef.current = requestAnimationFrame(drawWaveform);
   };
 
   const setupWaveform = (stream) => {
     stopWaveform();
 
-    const audioContext = new AudioContext();
+    const audioContext = new (window.AudioContext || window.webkitAudioContext)();
     const source = audioContext.createMediaStreamSource(stream);
     const analyser = audioContext.createAnalyser();
 
-    analyser.fftSize = 2048;
+    // Keep fftSize small for a compact set of bars
+    analyser.fftSize = 64; // results in frequencyBinCount = 32
+    analyser.smoothingTimeConstant = 0.6;
     source.connect(analyser);
     analyserRef.current = analyser;
     audioContextRef.current = audioContext;
 
+    // start drawing
     animationRef.current = requestAnimationFrame(drawWaveform);
   };
+
+  // Helper: rounded rectangle path for older browsers
+  const roundedRect = (ctx, x, y, width, height, radius) => {
+    const r = Math.min(radius, height / 2, width / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + width, y, x + width, y + height, r);
+    ctx.arcTo(x + width, y + height, x, y + height, r);
+    ctx.arcTo(x, y + height, x, y, r);
+    ctx.arcTo(x, y, x + width, y, r);
+    ctx.closePath();
+  };
+
+  // Resize observer to keep canvas sizing in sync when layout changes
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    let rafId = 0;
+    const onResize = () => {
+      // re-render at next frame to resize backing store
+      if (animationRef.current) {
+        cancelAnimationFrame(animationRef.current);
+      }
+      rafId = requestAnimationFrame(() => {
+        animationRef.current = requestAnimationFrame(drawWaveform);
+      });
+    };
+
+    const ro = new ResizeObserver(onResize);
+    ro.observe(canvas);
+
+    return () => {
+      ro.disconnect();
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, []);
 
   const startRecording = async () => {
     try {
@@ -356,11 +396,11 @@ export default function AudioRecorder({
       <div className="waveform-shell">
         <canvas ref={canvasRef} className="waveform-canvas" />
         <p className="waveform-label">
-          {recording
-            ? "Escuchando tu voz en tiempo real"
-            : processing
-            ? "Procesando audio..."
-            : "Visualización en vivo de la grabación"}
+            {recording
+              ? "Grabando"
+              : processing
+              ? "Procesando audio..."
+              : ""}
         </p>
       </div>
 
@@ -398,15 +438,7 @@ export default function AudioRecorder({
                   : "Vista previa local del audio antes de completar el análisis."}
               </p>
             </div>
-            {(savedAudioUrl || audioUrl) && (
-              <a
-                className="btn-secondary"
-                href={savedAudioUrl || audioUrl}
-                download
-              >
-                Descargar
-              </a>
-            )}
+            {/* remove explicit download button; audio element already provides download via context */}
           </div>
 
           <audio controls src={savedAudioUrl || audioUrl} />
