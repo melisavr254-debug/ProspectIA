@@ -574,79 +574,83 @@ textarea {
 
 .recording-card-header {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 18px;
+  justify-content: center;
+  align-items: center;
   margin-bottom: 18px;
 }
 
-.recording-card-label {
-  margin: 0 0 8px;
-  color: #334155;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  font-size: 13px;
+.recording-hero {
+  flex: 1;
+  text-align: center;
 }
 
-.recording-card-header p {
+.recording-hero-title {
   margin: 0;
+  color: #0f172a;
+  font-size: 24px;
+  font-weight: 800;
+}
+
+.recording-hero-subtitle {
+  margin: 8px 0 0;
   color: #64748b;
   font-size: 14px;
 }
 
-.recording-meta {
-  text-align: right;
+.recording-timer-center {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
 }
 
-.recording-meta-label {
-  display: block;
-  color: #64748b;
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.recording-badge {
-  display: inline-flex;
-  margin: 0;
-  padding: 8px 14px;
+.recording-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
   border-radius: 999px;
-  background: #ecfeff;
-  color: #0e7490;
-  font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.recording-badge.active {
-  background: #fee2e2;
-  color: #b91c1c;
+  background: #dc2626;
+  box-shadow: 0 0 0 6px rgba(220, 38, 38, 0.12);
 }
 
 .timer {
   display: inline-block;
-  margin-top: 8px;
-  font-size: 28px;
+  font-size: 32px;
   font-weight: 900;
   color: #07586b;
+  letter-spacing: 0.04em;
 }
 
 .waveform-shell {
   position: relative;
   margin-bottom: 16px;
-  padding: 14px;
-  border-radius: 20px;
+  padding: 14px 16px;
+  border-radius: 18px;
   background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
   border: 1px solid rgba(15, 23, 42, 0.08);
 }
 
+.waveform-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.waveform-title {
+  margin: 0;
+  color: #0f172a;
+  font-size: 16px;
+  font-weight: 800;
+}
+
 .waveform-canvas {
   width: 100%;
-  min-height: 74px;
-  max-height: 90px;
-  border-radius: 18px;
+  min-height: 60px;
+  max-height: 76px;
+  border-radius: 16px;
   display: block;
   overflow: hidden;
   background: #f8fafc;
@@ -658,13 +662,34 @@ textarea {
   font-size: 13px;
 }
 
+.processing-state {
+  padding: 24px 20px;
+  text-align: center;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  margin-bottom: 18px;
+}
+
+.processing-title {
+  margin: 0;
+  color: #0f172a;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.processing-subtitle {
+  margin: 8px 0 16px;
+  color: #64748b;
+  font-size: 14px;
+}
+
 .processing-meter {
   position: relative;
   height: 8px;
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.08);
   overflow: hidden;
-  margin-bottom: 18px;
 }
 
 .processing-bar {
@@ -691,7 +716,7 @@ textarea {
   display: flex;
   justify-content: center;
   gap: 14px;
-  margin-bottom: 24px;
+  margin-bottom: 18px;
 }
 
 .control-btn {
@@ -717,24 +742,53 @@ textarea {
 }
 
 .preview-card {
-  margin-top: 16px;
+  margin-top: 8px;
   padding: 18px 20px;
   border-radius: 18px;
-  background: rgba(255, 255, 255, 0.92);
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
   border: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.preview-actions {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: 16px;
+}
+
+.preview-action-btn {
+  border: none;
+  border-radius: 999px;
+  background: #0f766e;
+  color: #ffffff;
+  padding: 10px 14px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.2s ease;
+}
+
+.preview-action-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 16px rgba(15, 118, 110, 0.16);
 }
 
 .preview-card-header {
   display: flex;
   justify-content: space-between;
-  gap: 16px;
-  align-items: flex-start;
-  margin-bottom: 16px;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
 }
 
 .preview-card-header h3 {
-  margin: 0 0 6px;
+  margin: 0 0 4px;
   font-size: 16px;
+}
+
+.compact-preview-header p {
+  margin: 0;
+  color: #64748b;
+  font-size: 13px;
 }
 
 .preview-card-header p {

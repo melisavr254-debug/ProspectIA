@@ -11,8 +11,17 @@ const formatTime = (value) => {
   )}`;
 };
 
+const sanitizeFilename = (value) => {
+  return (value || "prospecto")
+    .trim()
+    .replace(/\s+/g, "_")
+    .replace(/[^a-zA-Z0-9_-]/g, "")
+    .substring(0, 60);
+};
+
 export default function AudioRecorder({
   callId,
+  prospectName,
   onProcessingStarted,
   onAnalysisReady,
 }) {
@@ -30,10 +39,19 @@ export default function AudioRecorder({
   const [recording, setRecording] = useState(false);
   const [audioUrl, setAudioUrl] = useState("");
   const [savedAudioUrl, setSavedAudioUrl] = useState("");
+  const [transcriptionDownloadUrl, setTranscriptionDownloadUrl] = useState("");
   const [processing, setProcessing] = useState(false);
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState("info");
   const [seconds, setSeconds] = useState(0);
+
+  const phase = recording
+    ? "recording"
+    : processing
+    ? "processing"
+    : savedAudioUrl
+    ? "completed"
+    : "idle";
 
   useEffect(() => {
     return () => {
@@ -111,7 +129,6 @@ export default function AudioRecorder({
     const width = Math.max(1, canvas.clientWidth);
     const height = Math.max(1, canvas.clientHeight);
 
-    // Resize backing store for crisp rendering on HiDPI screens
     if (canvas.width !== Math.floor(width * dpr) || canvas.height !== Math.floor(height * dpr)) {
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
@@ -122,12 +139,10 @@ export default function AudioRecorder({
     const dataArray = new Uint8Array(bufferLength);
     analyser.getByteFrequencyData(dataArray);
 
-    // Background
     ctx.clearRect(0, 0, width, height);
     ctx.fillStyle = "rgba(248, 250, 252, 1)";
     ctx.fillRect(0, 0, width, height);
 
-    // Draw bars centered vertically
     const gap = 4;
     const barWidth = Math.max(3, Math.floor((width - gap * (bufferLength - 1)) / bufferLength));
     let x = 0;
@@ -155,18 +170,15 @@ export default function AudioRecorder({
     const source = audioContext.createMediaStreamSource(stream);
     const analyser = audioContext.createAnalyser();
 
-    // Keep fftSize small for a compact set of bars
-    analyser.fftSize = 64; // results in frequencyBinCount = 32
+    analyser.fftSize = 64; 
     analyser.smoothingTimeConstant = 0.6;
     source.connect(analyser);
     analyserRef.current = analyser;
     audioContextRef.current = audioContext;
 
-    // start drawing
     animationRef.current = requestAnimationFrame(drawWaveform);
   };
 
-  // Helper: rounded rectangle path for older browsers
   const roundedRect = (ctx, x, y, width, height, radius) => {
     const r = Math.min(radius, height / 2, width / 2);
     ctx.beginPath();
@@ -178,14 +190,12 @@ export default function AudioRecorder({
     ctx.closePath();
   };
 
-  // Resize observer to keep canvas sizing in sync when layout changes
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
     let rafId = 0;
     const onResize = () => {
-      // re-render at next frame to resize backing store
       if (animationRef.current) {
         cancelAnimationFrame(animationRef.current);
       }
@@ -216,8 +226,10 @@ export default function AudioRecorder({
       }
 
       setMessage("");
+      setMessageType("info");
       setAudioUrl("");
       setSavedAudioUrl("");
+      setProcessing(false);
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         setMessageType("danger");
@@ -263,8 +275,6 @@ export default function AudioRecorder({
         });
         const url = URL.createObjectURL(blob);
 
-        setMessageType("info");
-        setMessage("Guardando audio y generando transcripción...");
         setAudioUrl(url);
         stopMicrophone();
         void uploadAudio(blob);
@@ -313,9 +323,6 @@ export default function AudioRecorder({
     uploadAbortControllerRef.current = controller;
 
     try {
-      setMessageType("info");
-      setMessage("Generando transcripción...");
-
       const response = await fetch(`${API_URL}/api/calls/${callId}/audio`, {
         method: "POST",
         body: formData,
@@ -331,7 +338,6 @@ export default function AudioRecorder({
             errorMessage = errorData.detail;
           }
         } catch {
-          // Fall back to the default error message when the server returns no JSON.
         }
 
         throw new Error(errorMessage);
@@ -342,15 +348,10 @@ export default function AudioRecorder({
       if (isMountedRef.current) {
         setAudioUrl("");
         setSavedAudioUrl(`${API_URL}${data.stream_url}`);
+        setTranscriptionDownloadUrl(data.transcription_download_url || "");
         onAnalysisReady?.(data);
-
-        const isPartialFailure = data?.summary?.status === "analysis_failed";
-        setMessageType(isPartialFailure ? "warning" : "success");
-        setMessage(
-          isPartialFailure
-            ? "Audio y transcripción guardados, pero no fue posible generar el análisis con IA."
-            : "La grabación se procesó correctamente."
-        );
+        setMessage("");
+        setMessageType("info");
       }
     } catch (error) {
       console.error(error);
@@ -369,49 +370,65 @@ export default function AudioRecorder({
     }
   };
 
+  const handleDownloadTranscription = async () => {
+    if (!transcriptionDownloadUrl) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`${API_URL}${transcriptionDownloadUrl}`);
+      if (!response.ok) {
+        throw new Error("No se pudo descargar la transcripción.");
+      }
+
+      const text = await response.text();
+      const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const timestamp = new Date().toISOString().slice(0, 10);
+      const fileName = sanitizeFilename(prospectName);
+      link.href = url;
+      link.download = `${fileName}_${timestamp}.txt`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error(error);
+      setMessageType("danger");
+      setMessage("No se pudo descargar la transcripción.");
+    }
+  };
+
   return (
     <section className="recording-panel content-card recording-card">
-      <div className="recording-card-header">
-        <div>
-          <p className="recording-card-label">Grabación de audio</p>
-          <div className={`recording-badge ${recording ? "active" : ""}`}>
-            {recording
-              ? "● GRABANDO"
-              : processing
-              ? "● PROCESANDO"
-              : savedAudioUrl
-              ? "AUDIO PROCESADO"
-              : audioUrl
-              ? "AUDIO DISPONIBLE"
-              : "LISTO PARA GRABAR"}
+      {(phase === "idle" || phase === "recording") && (
+        <div className="waveform-shell compact">
+          <div className="waveform-title-row">
+            <p className="waveform-title">Grabación de audio</p>
           </div>
+
+          <div className="recording-timer-center" aria-live="polite">
+            {phase === "recording" && <span className="recording-dot" aria-hidden="true" />}
+            <span className="timer">{formatTime(seconds)}</span>
+          </div>
+
+          <canvas ref={canvasRef} className="waveform-canvas" />
         </div>
+      )}
 
-        <div className="recording-meta">
-          <span className="recording-meta-label">Duración</span>
-          <strong className="timer">{formatTime(seconds)}</strong>
-        </div>
-      </div>
-
-      <div className="waveform-shell">
-        <canvas ref={canvasRef} className="waveform-canvas" />
-        <p className="waveform-label">
-            {recording
-              ? "Grabando"
-              : processing
-              ? "Procesando audio..."
-              : ""}
-        </p>
-      </div>
-
-      {processing && (
-        <div className="processing-meter">
-          <div className="processing-bar" />
+      {phase === "processing" && (
+        <div className="processing-state">
+          <p className="processing-title">Procesando audio</p>
+          <p className="processing-subtitle">
+            Generando transcripción y análisis...
+          </p>
+          <div className="processing-meter">
+            <div className="processing-bar" />
+          </div>
         </div>
       )}
 
       <div className="recorder-controls">
-        {!recording ? (
+        {phase === "idle" ? (
           <button
             type="button"
             className="control-btn play"
@@ -420,25 +437,19 @@ export default function AudioRecorder({
           >
             ▶
           </button>
-        ) : (
+        ) : phase === "recording" ? (
           <button type="button" className="control-btn stop" onClick={stopRecording}>
             ■
           </button>
-        )}
+        ) : null}
       </div>
 
-      {(audioUrl || savedAudioUrl) && (
+      {phase === "completed" && (
         <section className="preview-card">
-          <div className="preview-card-header">
+          <div className="preview-card-header compact-preview-header">
             <div>
-              <h3>Audio grabado</h3>
-              <p>
-                {savedAudioUrl
-                  ? "Este audio ya fue guardado y está listo para reproducir."
-                  : "Vista previa local del audio antes de completar el análisis."}
-              </p>
+              <h3>Audio Grabado</h3>
             </div>
-            {/* remove explicit download button; audio element already provides download via context */}
           </div>
 
           <audio controls src={savedAudioUrl || audioUrl} />

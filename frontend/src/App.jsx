@@ -57,6 +57,55 @@ function App() {
     }, 2500);
   };
 
+  const createSafeFilename = (value) => {
+    return (value || "prospecto")
+      .trim()
+      .replace(/\s+/g, "_")
+      .replace(/[^a-zA-Z0-9_-]/g, "")
+      .substring(0, 60);
+  };
+
+  const handleDownloadTranscription = async () => {
+    const transcriptionUrl = analysisResult?.transcription_download_url;
+    if (!transcriptionUrl) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`${API_URL}${transcriptionUrl}`);
+      if (!response.ok) {
+        throw new Error("No se pudo descargar la transcripción.");
+      }
+
+      const text = await response.text();
+      const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const callDateSource =
+        currentCall?.call_datetime || currentCall?.created_at || currentCall?.createdAt;
+      const downloadDate = (() => {
+        const parsed = callDateSource ? new Date(callDateSource) : new Date();
+        if (Number.isNaN(parsed.getTime())) {
+          return new Date().toISOString().slice(0, 10);
+        }
+        return parsed.toISOString().slice(0, 10);
+      })();
+      const fileName = createSafeFilename(currentCall?.prospect_name);
+      link.href = url;
+      link.download = `${fileName}_${downloadDate}.txt`;
+      link.click();
+      URL.revokeObjectURL(url);
+
+      setCopyStatus("Transcripción descargada.");
+    } catch {
+      setCopyStatus("No se pudo descargar la transcripción.");
+    }
+
+    window.setTimeout(() => {
+      setCopyStatus("");
+    }, 2500);
+  };
+
   const handleCallCreated = (call) => {
     setCurrentCall(call);
     setAnalysisResult(null);
@@ -123,13 +172,7 @@ function App() {
                   <div className="card-title-row">
                     <h2>Detalle de llamada</h2>
 
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      onClick={handleNewCall}
-                    >
-                      Nueva llamada
-                    </button>
+      
                   </div>
 
                   <div className="summary-grid">
@@ -154,6 +197,7 @@ function App() {
 
                 <AudioRecorder
                   callId={currentCall.id}
+                  prospectName={currentCall.prospect_name}
                   onProcessingStarted={handleProcessingStarted}
                   onAnalysisReady={handleAnalysisReady}
                 />
@@ -181,6 +225,20 @@ function App() {
                           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                             <path d="M9 9H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-2" stroke="#0f172a" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
                             <rect x="9" y="3" width="11" height="11" rx="2" stroke="#0f172a" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
+                          </svg>
+                        </button>
+
+                        <button
+                          type="button"
+                          className="icon-action-btn"
+                          onClick={handleDownloadTranscription}
+                          disabled={!analysisResult.transcription_download_url}
+                          aria-label="Descargar transcripción"
+                        >
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M12 3v10" stroke="#0f172a" strokeWidth="1.6" strokeLinecap="round"/>
+                            <path d="m8 9 4 4 4-4" stroke="#0f172a" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
+                            <path d="M5 15v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2" stroke="#0f172a" strokeWidth="1.6" strokeLinecap="round"/>
                           </svg>
                         </button>
                       </div>
