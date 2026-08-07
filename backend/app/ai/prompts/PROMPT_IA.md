@@ -86,11 +86,44 @@ Analiza la llamada y entrega un objeto JSON válido que incluya:
 9. Preguntas no realizadas.
 10. Información insuficiente.
 11. Calificación de cobertura del setter.
-12. Resumen general de la llamada.
-13. Próxima acción sugerida.
-14. Resumen completo para CRM en texto plano.
+12. Resumen ejecutivo para lectura en pantalla.
+13. Resumen completo preparado para copiar al CRM.
+14. Próxima acción sugerida.
 
----
+Entrega exactamente un JSON válido, sin explicaciones adicionales, sin texto fuera del objeto JSON y sin markdown.
+
+Ejemplo de estructura esperada:
+
+```json
+{
+  "datos_identificacion": {
+    "setter": "",
+    "prospecto": "",
+    "empresa": "",
+    "telefono": "",
+    "fecha_llamada": "",
+    "hora_inicio": "",
+    "duracion_aproximada": ""
+  },
+  "diagnostico_prospecto": {
+    "llamada_evaluable": true,
+    "motivo_no_evaluable": "",
+    "puntuacion_total": 0,
+    "diagnostico": ""
+  },
+  "calificacion_setter": {
+    "coverage": 0,
+    "preguntas_realizadas": 0,
+    "preguntas_omitidas": 0,
+    "recomendaciones": []
+  },
+  "puntuacion_por_filtro": [],
+  "preguntas_evaluadas": [],
+  "resumen_ejecutivo": "",
+  "resumen_para_crm": "",
+  "proxima_accion": ""
+}
+```
 
 ## [3️⃣ CRITERIOS DE EVALUACIÓN]
 

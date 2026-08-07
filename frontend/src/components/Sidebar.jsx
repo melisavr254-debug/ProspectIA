@@ -1,6 +1,6 @@
 const navItems = [
-  { key: "panel", label: "Panel", icon: "home", active: true },
-  { key: "call", label: "Nueva llamada", icon: "plus" },
+  { key: "panel", label: "Panel", icon: "home" },
+  { key: "new-call", label: "Nueva llamada", icon: "plus" },
   { key: "history", label: "Historial", icon: "clock" },
   { key: "settings", label: "Configuración", icon: "settings" },
 ];
@@ -38,7 +38,7 @@ const SidebarIcon = ({ name }) => {
   }
 };
 
-export default function Sidebar({ isOpen, collapsed, onClose, onToggleCollapse }) {
+export default function Sidebar({ isOpen, collapsed, activeView, onNavigate, onClose, onToggleCollapse }) {
   return (
     <>
       <div
@@ -57,13 +57,17 @@ export default function Sidebar({ isOpen, collapsed, onClose, onToggleCollapse }
         </div>
 
         <nav className="sidebar-nav">
-          {navItems.map(({ key, icon, label, active }) => (
+          {navItems.map(({ key, icon, label }) => (
             <button
               key={key}
-              className={`nav-item ${active ? "active" : ""}`} 
+              className={`nav-item ${activeView === key ? "active" : ""}`}
               type="button"
-              onClick={onClose}
+              onClick={() => {
+                onNavigate?.(key);
+                onClose();
+              }}
               aria-label={label}
+              title={label}
             >
               <span className="nav-item-icon">
                 <SidebarIcon name={icon} />
@@ -88,6 +92,7 @@ export default function Sidebar({ isOpen, collapsed, onClose, onToggleCollapse }
             className="sidebar-collapse-btn"
             onClick={onToggleCollapse}
             aria-label={collapsed ? "Expandir barra lateral" : "Colapsar barra lateral"}
+            title={collapsed ? "Expandir barra lateral" : "Colapsar barra lateral"}
           >
             {collapsed ? "»" : "«"}
           </button>

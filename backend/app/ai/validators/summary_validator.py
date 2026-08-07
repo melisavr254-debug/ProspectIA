@@ -26,6 +26,14 @@ class SummaryValidator:
         self._require_list(payload, "puntuacion_por_filtro")
         self._require_list(payload, "preguntas_evaluadas")
         self._require_text(payload, "resumen_para_crm")
+
+        if is_evaluable:
+            self._require_text(payload, "resumen_ejecutivo")
+            self._require_text(payload, "proxima_accion")
+        else:
+            self._require_text_if_present(payload, "resumen_ejecutivo")
+            self._require_text_if_present(payload, "proxima_accion")
+
         self._require_summary(payload, is_evaluable)
 
         return payload
@@ -69,6 +77,16 @@ class SummaryValidator:
 
         if not isinstance(payload, dict):
             raise SummaryValidationError("La respuesta de IA debe ser un objeto JSON")
+
+        if not payload.get("resumen_ejecutivo") and isinstance(payload.get("resumen_general"), str):
+            payload["resumen_ejecutivo"] = payload["resumen_general"]
+
+        if not payload.get("resumen_para_crm") and isinstance(payload.get("crm_summary"), str):
+            payload["resumen_para_crm"] = payload["crm_summary"]
+
+        if not payload.get("proxima_accion") and isinstance(payload.get("proxima_accion_sugerida"), str):
+            payload["proxima_accion"] = payload["proxima_accion_sugerida"]
+
         return payload
 
     @staticmethod
@@ -98,9 +116,17 @@ class SummaryValidator:
             raise SummaryValidationError(f"Falta el texto obligatorio: {field}")
 
     @staticmethod
+    def _require_text_if_present(payload: Mapping[str, Any], field: str) -> None:
+        if field not in payload:
+            return
+        value = payload.get(field)
+        if not isinstance(value, str):
+            raise SummaryValidationError(f"El campo debe ser texto: {field}")
+
+    @staticmethod
     def _require_summary(payload: Mapping[str, Any], is_evaluable: bool) -> None:
-        summary = payload.get("resumen_general")
+        summary = payload.get("resumen_ejecutivo")
         if not isinstance(summary, str):
-            raise SummaryValidationError("Falta el resumen obligatorio: resumen_general")
+            raise SummaryValidationError("Falta el resumen obligatorio: resumen_ejecutivo")
         if is_evaluable and not summary.strip():
-            raise SummaryValidationError("El resumen_general no puede estar vacío")
+            raise SummaryValidationError("El resumen_ejecutivo no puede estar vacío")

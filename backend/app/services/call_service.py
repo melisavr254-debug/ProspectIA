@@ -118,7 +118,12 @@ class CallService:
             diagnosis = analysis["diagnostico_prospecto"]
             analysis_row = self.repository.save_ai_analysis(
                 call_id=call_id,
-                ai_summary=analysis["resumen_para_crm"],
+                ai_summary=analysis.get("resumen_ejecutivo") or analysis.get("resumen_general", ""),
+                crm_summary=(
+                    analysis.get("resumen_para_crm")
+                    or analysis.get("crm_summary")
+                    or analysis.get("resumen_general", "")
+                ),
                 analysis=analysis,
                 score=diagnosis["puntuacion_total"],
                 diagnosis=diagnosis["diagnostico"],
@@ -132,6 +137,7 @@ class CallService:
             summary = SummaryResponse(
                 call_id=call_id,
                 summary="",
+                crm_summary="",
                 score=0,
                 diagnosis="No disponible",
                 generated_at=None,
@@ -140,6 +146,7 @@ class CallService:
                     "Audio y transcripción guardados; no fue posible generar "
                     "el análisis con IA."
                 ),
+                ai_json=None,
             )
             return AudioResponse(
                 call_id=row[0],
@@ -161,11 +168,13 @@ class CallService:
         summary = SummaryResponse(
             call_id=analysis_row[0],
             summary=analysis_row[1],
-            score=analysis_row[2],
-            diagnosis=analysis_row[3],
-            generated_at=analysis_row[4],
-            status=analysis_row[5],
+            crm_summary=analysis_row[2],
+            score=analysis_row[3],
+            diagnosis=analysis_row[4],
+            generated_at=analysis_row[5],
+            status=analysis_row[6],
             message="Análisis generado correctamente",
+            ai_json=analysis,
         )
 
         return AudioResponse(

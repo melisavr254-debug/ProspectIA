@@ -145,6 +145,7 @@ class CallRepository:
         *,
         call_id: int,
         ai_summary: str,
+        crm_summary: str,
         analysis: dict[str, Any],
         score: int,
         diagnosis: str,
@@ -164,12 +165,12 @@ class CallRepository:
                         updated_at = CURRENT_TIMESTAMP
                     WHERE id = %s
                     RETURNING
-                        id, ai_summary, ai_score, ai_diagnosis,
+                        id, ai_summary, crm_summary, ai_score, ai_diagnosis,
                         analysis_date, status;
                     """,
                     (
                         ai_summary,
-                        ai_summary,
+                        crm_summary,
                         json.dumps(analysis, ensure_ascii=False),
                         score,
                         diagnosis,
