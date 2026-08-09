@@ -6,8 +6,10 @@ from fastapi.responses import PlainTextResponse
 from app.ai.summary_service import CallSummaryInput, SummaryService
 from app.repositories.call_repository import CallRepository
 from app.schemas.audio_response import AudioResponse
+from app.schemas.call_detail_response import CallDetailResponse
 from app.schemas.call_response import CallResponse
 from app.schemas.call_schema import CallCreate
+from app.schemas.call_history_response import CallHistoryResponse
 from app.schemas.summary_response import SummaryResponse
 from app.services.audio_service import AudioMetadata, AudioService
 from app.services.whisper_service import WhisperService
@@ -255,6 +257,65 @@ class CallService:
             content=content,
             headers={"Content-Disposition": f'attachment; filename="{filename}"'},
         )
+
+    def get_call_detail(self, call_id: int) -> CallDetailResponse:
+        row = self.repository.get_by_id(call_id)
+
+        if not row:
+            raise HTTPException(
+                status_code=404,
+                detail="Llamada no encontrada",
+            )
+
+        return CallDetailResponse(
+            id=row[0],
+            prospect_name=row[1],
+            phone=row[2],
+            company=row[3],
+            setter=row[4],
+            call_datetime=row[5],
+            initial_notes=row[6],
+            audio_filename=row[7],
+            audio_mime_type=row[9],
+            audio_size_bytes=row[10],
+            audio_duration_seconds=row[11],
+            stream_url=f"/api/calls/{call_id}/audio/stream",
+            transcription=row[12],
+            ai_summary=row[13],
+            crm_summary=row[14],
+            ai_json=row[15],
+            ai_score=row[16],
+            ai_diagnosis=row[17],
+            analysis_date=row[18],
+            status=row[19],
+            created_at=row[20],
+            updated_at=row[21],
+        )
+
+    def list_calls(
+        self,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[CallHistoryResponse]:
+        rows = self.repository.list_calls(
+            limit=limit,
+            offset=offset,
+        )
+
+        return [
+            CallHistoryResponse(
+                id=row[0],
+                prospect_name=row[1],
+                phone=row[2],
+                company=row[3],
+                setter=row[4],
+                call_datetime=row[5],
+                status=row[6],
+                score=row[7],
+                diagnosis=row[8],
+            )
+            for row in rows
+        ]
 
     @staticmethod
     def _format_duration(duration_seconds: float | None) -> str:

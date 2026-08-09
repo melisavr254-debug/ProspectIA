@@ -29,28 +29,47 @@ const stepIndexes = Object.fromEntries(
   workflowSteps.map((step, index) => [step.key, index])
 );
 
-export default function WorkflowPanel({ currentStep }) {
+export default function WorkflowPanel({
+  currentStep,
+  isHistoryView = false,
+}) {
   const currentIndex = stepIndexes[currentStep] ?? -1;
+  const displayIndex = isHistoryView
+    ? workflowSteps.length - 1
+    : currentIndex;
 
   return (
     <section className="workflow-card">
       <div className="workflow-header">
-        <span>Flujo ProspectIA</span>
-        <h3>Proceso de llamada</h3>
+        <div className="workflow-eyebrow">
+  Flujo ProspectIA
+</div>
+
+<h2>
+  {isHistoryView ? "Consulta de llamada" : "Proceso de llamada"}
+</h2>
       </div>
 
       <div className="workflow-progress">
         {workflowSteps.map((step, index) => (
           <div className="workflow-step-group" key={step.id}>
             <div
-              className={`progress-step ${step.key === currentStep ? "active" : ""} ${
-                index < currentIndex ? "completed" : ""
-              }`}
+              className={`progress-step ${
+  !isHistoryView && step.key === currentStep ? "active" : ""
+} ${
+  index < displayIndex || isHistoryView ? "completed" : ""
+}`}
               title={step.description}
             >
-              <span aria-label={index < currentIndex ? "Completado" : `Paso ${step.id}`}>
-                {index < currentIndex ? "✓" : step.id}
-              </span>
+              <span
+  aria-label={
+    index < displayIndex || isHistoryView
+      ? "Completado"
+      : `Paso ${step.id}`
+  }
+>
+  {index < displayIndex || isHistoryView ? "✓" : step.id}
+</span>
               <p>{step.title}</p>
             </div>
             {index < workflowSteps.length - 1 && (

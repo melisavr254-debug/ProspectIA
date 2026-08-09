@@ -2,7 +2,9 @@ from fastapi import APIRouter, File, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse
 
 from app.schemas.audio_response import AudioResponse
+from app.schemas.call_detail_response import CallDetailResponse
 from app.schemas.call_response import CallResponse
+from app.schemas.call_history_response import CallHistoryResponse
 from app.schemas.call_schema import CallCreate
 from app.services.call_service import CallService
 
@@ -15,6 +17,20 @@ service = CallService()
 def create_call(call: CallCreate) -> CallResponse:
     return service.create_call(call)
 
+
+@router.get("", response_model=list[CallHistoryResponse])
+def list_calls(
+    limit: int = 50,
+    offset: int = 0,
+) -> list[CallHistoryResponse]:
+    return service.list_calls(
+        limit=limit,
+        offset=offset,
+    )
+
+@router.get("/{call_id}", response_model=CallDetailResponse)
+def get_call_detail(call_id: int) -> CallDetailResponse:
+    return service.get_call_detail(call_id)
 
 @router.post("/{call_id}/audio", response_model=AudioResponse)
 def upload_call_audio(call_id: int, file: UploadFile = File(...)) -> AudioResponse:

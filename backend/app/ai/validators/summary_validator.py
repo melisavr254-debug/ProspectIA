@@ -11,6 +11,15 @@ class SummaryValidationError(ValueError):
 class SummaryValidator:
     """Validates the required sections of an AI analysis response."""
 
+    EXPECTED_QUESTION_CODES = {f"{group}.{number}" for group in range(1, 4) for number in range(1, 6)}
+    ALLOWED_CLASSIFICATIONS = {
+        "Green Flag",
+        "Red Flag",
+        "Pregunta no realizada",
+        "Información insuficiente",
+    }
+    EXPECTED_FILTERS = {"Problema", "Preparación", "Personalidad"}
+
     def validate(self, analysis: str | Mapping[str, Any]) -> dict[str, Any]:
         payload = self._parse(analysis)
 
@@ -21,11 +30,15 @@ class SummaryValidator:
                 "Falta el booleano diagnostico_prospecto.llamada_evaluable"
             )
 
-        self._require_integer(diagnosis, "puntuacion_total")
+        total_score = self._require_integer(diagnosis, "puntuacion_total")
         self._require_text(diagnosis, "diagnostico")
-        self._require_list(payload, "puntuacion_por_filtro")
-        self._require_list(payload, "preguntas_evaluadas")
+        filter_scores = self._require_list(payload, "puntuacion_por_filtro")
+        questions = self._require_list(payload, "preguntas_evaluadas")
         self._require_text(payload, "resumen_para_crm")
+
+        self._validate_analysis_details(
+            diagnosis, filter_scores, questions, total_score, is_evaluable
+        )
 
         if is_evaluable:
             self._require_text(payload, "resumen_ejecutivo")
@@ -104,10 +117,97 @@ class SummaryValidator:
         return value
 
     @staticmethod
-    def _require_integer(payload: Mapping[str, Any], field: str) -> None:
+    def _require_integer(payload: Mapping[str, Any], field: str) -> int:
         value = payload.get(field)
         if isinstance(value, bool) or not isinstance(value, int):
             raise SummaryValidationError(f"Falta la puntuación obligatoria: {field}")
+        return value
+
+    @classmethod
+    def _validate_analysis_details(
+        cls,
+        diagnosis: Mapping[str, Any],
+        filter_scores: list[Any],
+        questions: list[Any],
+        total_score: int,
+        is_evaluable: bool,
+    ) -> None:
+        if not is_evaluable:
+            cls._require_text(diagnosis, "motivo_no_evaluable")
+            if total_score != 0 or questions:
+                raise SummaryValidationError(
+                    "Una llamada no evaluable debe tener puntuaciones y preguntas vacías"
+                )
+            if filter_scores:
+                if len(filter_scores) != 3:
+                    raise SummaryValidationError(
+                        "puntuacion_por_filtro debe estar vacía o contener los tres filtros en cero"
+                    )
+                seen_filters: set[str] = set()
+                for item in filter_scores:
+                    if not isinstance(item, Mapping) or item.get("filtro") not in cls.EXPECTED_FILTERS:
+                        raise SummaryValidationError("puntuacion_por_filtro contiene un filtro inválido")
+                    filter_name = item["filtro"]
+                    score = item.get("green_flags")
+                    if filter_name in seen_filters or score != 0:
+                        raise SummaryValidationError(
+                            "Una llamada no evaluable debe tener puntuación cero por filtro"
+                        )
+                    seen_filters.add(filter_name)
+                if seen_filters != cls.EXPECTED_FILTERS:
+                    raise SummaryValidationError("Faltan filtros en puntuacion_por_filtro")
+            for field in ("green_flags", "red_flags", "preguntas_no_realizadas", "informacion_insuficiente"):
+                value = diagnosis.get(field, [])
+                if not isinstance(value, list) or value:
+                    raise SummaryValidationError(f"{field} debe estar vacío en una llamada no evaluable")
+            return
+
+        if len(questions) != 15:
+            raise SummaryValidationError("Una llamada evaluable debe contener exactamente 15 preguntas")
+
+        codes: set[str] = set()
+        green_flags = 0
+        filter_totals: dict[str, int] = {}
+        for question in questions:
+            if not isinstance(question, Mapping):
+                raise SummaryValidationError("Cada pregunta evaluada debe ser un objeto")
+            code = question.get("codigo_pregunta")
+            filter_name = question.get("filtro")
+            classification = question.get("clasificacion")
+            score = question.get("puntuacion")
+            if not isinstance(code, str) or code in codes or code not in cls.EXPECTED_QUESTION_CODES:
+                raise SummaryValidationError("Los códigos de preguntas evaluadas no cumplen el contrato")
+            if filter_name not in cls.EXPECTED_FILTERS:
+                raise SummaryValidationError("Cada pregunta debe pertenecer a un filtro válido")
+            if classification not in cls.ALLOWED_CLASSIFICATIONS:
+                raise SummaryValidationError("Clasificación de pregunta no válida")
+            if isinstance(score, bool) or not isinstance(score, int) or score not in (0, 1):
+                raise SummaryValidationError("La puntuación de cada pregunta debe ser 0 o 1")
+            expected_score = 1 if classification == "Green Flag" else 0
+            if score != expected_score:
+                raise SummaryValidationError("La puntuación de una pregunta no coincide con su clasificación")
+            codes.add(code)
+            green_flags += score
+            filter_totals[filter_name] = filter_totals.get(filter_name, 0) + score
+
+        if codes != cls.EXPECTED_QUESTION_CODES or total_score != green_flags or not 0 <= total_score <= 15:
+            raise SummaryValidationError("La puntuación total no coincide con las preguntas evaluadas")
+
+        if len(filter_scores) != 3:
+            raise SummaryValidationError("puntuacion_por_filtro debe contener los tres filtros")
+        seen_filters: set[str] = set()
+        for item in filter_scores:
+            if not isinstance(item, Mapping) or item.get("filtro") not in cls.EXPECTED_FILTERS:
+                raise SummaryValidationError("puntuacion_por_filtro contiene un filtro inválido")
+            filter_name = item["filtro"]
+            score = item.get("green_flags")
+            if filter_name in seen_filters or isinstance(score, bool) or not isinstance(score, int) or not 0 <= score <= 5:
+                raise SummaryValidationError("La puntuación por filtro no cumple el contrato")
+            if score != filter_totals.get(filter_name, 0):
+                raise SummaryValidationError("La puntuación por filtro no coincide con sus preguntas")
+            seen_filters.add(filter_name)
+        if seen_filters != cls.EXPECTED_FILTERS:
+            raise SummaryValidationError("Faltan filtros en puntuacion_por_filtro")
 
     @staticmethod
     def _require_text(payload: Mapping[str, Any], field: str) -> None:

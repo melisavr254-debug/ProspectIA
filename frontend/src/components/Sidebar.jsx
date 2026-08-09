@@ -41,10 +41,13 @@ const SidebarIcon = ({ name }) => {
 export default function Sidebar({ isOpen, collapsed, activeView, onNavigate, onClose, onToggleCollapse }) {
   return (
     <>
-      <div
+      <button
+        type="button"
         className={`sidebar-overlay ${isOpen ? "show" : ""}`}
         onClick={onClose}
-      ></div>
+        tabIndex={isOpen ? 0 : -1}
+        aria-label="Cerrar menú lateral"
+      />
 
       <aside className={`sidebar ${isOpen ? "open" : ""} ${collapsed ? "collapsed" : ""}`}>
         <div className="sidebar-brand">

@@ -45,6 +45,7 @@ class OpenRouterProvider:
         payload = {
             "model": self.model,
             "messages": [{"role": "user", "content": prompt}],
+            "response_format": {"type": "json_object"},
         }
 
         if self._client:
@@ -67,7 +68,6 @@ class OpenRouterProvider:
             )
 
     def _post(self, client: httpx.Client, payload: dict[str, Any]) -> httpx.Response:
-        print("Entró a _post()")
         try:
             response = client.post(
                 self.endpoint,
@@ -78,16 +78,9 @@ class OpenRouterProvider:
                 json=payload,
             )
 
-            print("POST realizado")
-            print("STATUS:", response.status_code)
-            print(response.text)
             response.raise_for_status()
             return response
         except httpx.HTTPError as exc:
-            import traceback
-
-            traceback.print_exc()
-            print("ERROR:", exc)
             raise OpenRouterResponseError(
                 "No fue posible obtener una respuesta de OpenRouter"
             ) from exc

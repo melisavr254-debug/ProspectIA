@@ -10,6 +10,33 @@ from app.ai.validators.summary_validator import SummaryValidator
 
 
 class SummaryValidatorTests(unittest.TestCase):
+    def test_validate_accepts_non_evaluable_call_with_zero_filter_scores(self) -> None:
+        payload = {
+            "diagnostico_prospecto": {
+                "llamada_evaluable": False,
+                "motivo_no_evaluable": "La transcripción es una prueba técnica.",
+                "puntuacion_total": 0,
+                "diagnostico": "Información insuficiente – Llamada no evaluable",
+                "green_flags": [],
+                "red_flags": [],
+                "preguntas_no_realizadas": [],
+                "informacion_insuficiente": [],
+            },
+            "puntuacion_por_filtro": [
+                {"filtro": "Problema", "green_flags": 0, "total_preguntas": 5},
+                {"filtro": "Preparación", "green_flags": 0, "total_preguntas": 5},
+                {"filtro": "Personalidad", "green_flags": 0, "total_preguntas": 5},
+            ],
+            "preguntas_evaluadas": [],
+            "resumen_para_crm": "Datos y diagnóstico",
+            "resumen_general": "",
+            "proxima_accion_sugerida": "",
+        }
+
+        result = SummaryValidator().validate(payload)
+
+        self.assertFalse(result["diagnostico_prospecto"]["llamada_evaluable"])
+
     def test_validate_accepts_json_wrapped_in_markdown_fence(self) -> None:
         validator = SummaryValidator()
         analysis = '''```json
@@ -19,10 +46,10 @@ class SummaryValidatorTests(unittest.TestCase):
     "setter": "Anita"
   },
   "diagnostico_prospecto": {
-    "llamada_evaluable": true,
-    "motivo_no_evaluable": "",
-    "puntuacion_total": 7,
-    "diagnostico": "Dudoso"
+    "llamada_evaluable": false,
+    "motivo_no_evaluable": "La llamada no contiene información suficiente.",
+    "puntuacion_total": 0,
+    "diagnostico": "Información insuficiente – Llamada no evaluable"
   },
   "puntuacion_por_filtro": [],
   "preguntas_evaluadas": [],

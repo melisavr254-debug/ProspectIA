@@ -42,7 +42,7 @@ class AudioService:
 
                 while chunk := file.file.read(UPLOAD_CHUNK_SIZE_BYTES):
                     file_size += len(chunk)
-                    validate_audio_chunk(file_size, chunk)
+                    validate_audio_chunk(file_size, chunk, media_type)
                     buffer.write(chunk)
 
             validate_audio_size(file_size)

@@ -50,14 +50,6 @@ class SummaryService:
         transcription: str | None,
     ) -> dict[str, Any]:
         """Return the validated structured analysis for a call."""
-        print("Construyendo prompt...")
         prompt = self.build_prompt(call, transcription)
-
-        print("Enviando a OpenRouter...")
         response = self.provider.analyze(prompt)
-
-        print("Respuesta recibida")
-        print(response[:500])
-
-        print("Validando...")
         return self.validator.validate(response)

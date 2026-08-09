@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useReducer, useRef } from "react";
 import { API_URL } from "../config/api";
 
 const formatTime = (value) => {
@@ -11,17 +11,34 @@ const formatTime = (value) => {
   )}`;
 };
 
-const sanitizeFilename = (value) => {
-  return (value || "prospecto")
-    .trim()
-    .replace(/\s+/g, "_")
-    .replace(/[^a-zA-Z0-9_-]/g, "")
-    .substring(0, 60);
+const roundedRect = (ctx, x, y, width, height, radius) => {
+  const r = Math.min(radius, height / 2, width / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + width, y, x + width, y + height, r);
+  ctx.arcTo(x + width, y + height, x, y + height, r);
+  ctx.arcTo(x, y + height, x, y, r);
+  ctx.arcTo(x, y, x + width, y, r);
+  ctx.closePath();
 };
+
+const initialRecorderState = {
+  recording: false,
+  audioUrl: "",
+  savedAudioUrl: "",
+  processing: false,
+  message: "",
+  messageType: "info",
+  seconds: 0,
+};
+
+function recorderReducer(state, action) {
+  if (action.type === "tick") return { ...state, seconds: state.seconds + 1 };
+  return { ...state, [action.type]: action.value };
+}
 
 export default function AudioRecorder({
   callId,
-  prospectName,
   onProcessingStarted,
   onAnalysisReady,
 }) {
@@ -36,14 +53,8 @@ export default function AudioRecorder({
   const animationRef = useRef(null);
   const canvasRef = useRef(null);
 
-  const [recording, setRecording] = useState(false);
-  const [audioUrl, setAudioUrl] = useState("");
-  const [savedAudioUrl, setSavedAudioUrl] = useState("");
-  const [transcriptionDownloadUrl, setTranscriptionDownloadUrl] = useState("");
-  const [processing, setProcessing] = useState(false);
-  const [message, setMessage] = useState("");
-  const [messageType, setMessageType] = useState("info");
-  const [seconds, setSeconds] = useState(0);
+  const [state, dispatch] = useReducer(recorderReducer, initialRecorderState);
+  const { recording, audioUrl, savedAudioUrl, processing, message, messageType, seconds } = state;
 
   const phase = recording
     ? "recording"
@@ -69,11 +80,11 @@ export default function AudioRecorder({
   };
 
   const startTimer = () => {
-    setSeconds(0);
+    dispatch({ type: "seconds", value: 0 });
     stopTimer();
 
     intervalRef.current = setInterval(() => {
-      setSeconds((prev) => prev + 1);
+      dispatch({ type: "tick" });
     }, 1000);
   };
 
@@ -179,17 +190,6 @@ export default function AudioRecorder({
     animationRef.current = requestAnimationFrame(drawWaveform);
   };
 
-  const roundedRect = (ctx, x, y, width, height, radius) => {
-    const r = Math.min(radius, height / 2, width / 2);
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + width, y, x + width, y + height, r);
-    ctx.arcTo(x + width, y + height, x, y + height, r);
-    ctx.arcTo(x, y + height, x, y, r);
-    ctx.arcTo(x, y, x + width, y, r);
-    ctx.closePath();
-  };
-
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -211,6 +211,8 @@ export default function AudioRecorder({
       ro.disconnect();
       if (rafId) cancelAnimationFrame(rafId);
     };
+    // drawWaveform se mantiene fuera de dependencias para evitar recrear el observer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const startRecording = async () => {
@@ -220,22 +222,22 @@ export default function AudioRecorder({
       }
 
       if (!callId) {
-        setMessageType("danger");
-        setMessage("Primero registra la llamada para iniciar la grabación.");
+        dispatch({ type: "messageType", value: "danger" });
+        dispatch({ type: "message", value: "Primero registra la llamada para iniciar la grabación." });
         return;
       }
 
-      setMessage("");
-      setMessageType("info");
-      setAudioUrl("");
-      setSavedAudioUrl("");
-      setProcessing(false);
+      dispatch({ type: "message", value: "" });
+      dispatch({ type: "messageType", value: "info" });
+      dispatch({ type: "audioUrl", value: "" });
+      dispatch({ type: "savedAudioUrl", value: "" });
+      dispatch({ type: "processing", value: false });
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        setMessageType("danger");
-        setMessage(
+        dispatch({ type: "messageType", value: "danger" });
+        dispatch({ type: "message", value:
           "El navegador no permite acceso al micrófono en esta conexión."
-        );
+        });
         return;
       }
 
@@ -275,30 +277,30 @@ export default function AudioRecorder({
         });
         const url = URL.createObjectURL(blob);
 
-        setAudioUrl(url);
+        dispatch({ type: "audioUrl", value: url });
         stopMicrophone();
         void uploadAudio(blob);
       };
 
       mediaRecorder.start();
-      setRecording(true);
+      dispatch({ type: "recording", value: true });
       startTimer();
     } catch (error) {
       console.error(error);
       stopMicrophone();
       stopWaveform();
-      setMessageType("danger");
-      setMessage(
+      dispatch({ type: "messageType", value: "danger" });
+      dispatch({ type: "message", value:
         "No se pudo activar el micrófono. Verifica los permisos del navegador."
-      );
+      });
     }
   };
 
   const stopRecording = () => {
     if (mediaRecorderRef.current?.state === "recording" && recording) {
       mediaRecorderRef.current.stop();
-      setRecording(false);
-      setProcessing(true);
+      dispatch({ type: "recording", value: false });
+      dispatch({ type: "processing", value: true });
       onProcessingStarted?.();
       stopTimer();
     }
@@ -306,14 +308,14 @@ export default function AudioRecorder({
 
   const uploadAudio = async (blob) => {
     if (!callId) {
-      setMessageType("danger");
-      setMessage("Registra la llamada antes de guardar el audio.");
+      dispatch({ type: "messageType", value: "danger" });
+      dispatch({ type: "message", value: "Registra la llamada antes de guardar el audio." });
       return;
     }
 
     if (!blob) {
-      setMessageType("warning");
-      setMessage("Graba un audio antes de continuar.");
+      dispatch({ type: "messageType", value: "warning" });
+      dispatch({ type: "message", value: "Graba un audio antes de continuar." });
       return;
     }
 
@@ -330,34 +332,23 @@ export default function AudioRecorder({
       });
 
       if (!response.ok) {
-        let errorMessage = "Error al enviar el audio";
-
-        try {
-          const errorData = await response.json();
-          if (errorData?.detail) {
-            errorMessage = errorData.detail;
-          }
-        } catch {
-        }
-
-        throw new Error(errorMessage);
+        throw new Error("No fue posible procesar la llamada.");
       }
 
       const data = await response.json().catch(() => ({}));
 
       if (isMountedRef.current) {
-        setAudioUrl("");
-        setSavedAudioUrl(`${API_URL}${data.stream_url}`);
-        setTranscriptionDownloadUrl(data.transcription_download_url || "");
+        dispatch({ type: "audioUrl", value: "" });
+        dispatch({ type: "savedAudioUrl", value: `${API_URL}${data.stream_url}` });
         onAnalysisReady?.(data);
-        setMessage("");
-        setMessageType("info");
+        dispatch({ type: "message", value: "" });
+        dispatch({ type: "messageType", value: "info" });
       }
     } catch (error) {
       console.error(error);
       if (isMountedRef.current) {
-        setMessageType("danger");
-        setMessage(`No se pudo guardar el audio: ${error.message}`);
+        dispatch({ type: "messageType", value: "danger" });
+        dispatch({ type: "message", value: "No fue posible procesar la llamada. Revisa los datos e inténtalo de nuevo." });
       }
     } finally {
       if (uploadAbortControllerRef.current === controller) {
@@ -365,36 +356,8 @@ export default function AudioRecorder({
       }
 
       if (isMountedRef.current) {
-        setProcessing(false);
+        dispatch({ type: "processing", value: false });
       }
-    }
-  };
-
-  const handleDownloadTranscription = async () => {
-    if (!transcriptionDownloadUrl) {
-      return;
-    }
-
-    try {
-      const response = await fetch(`${API_URL}${transcriptionDownloadUrl}`);
-      if (!response.ok) {
-        throw new Error("No se pudo descargar la transcripción.");
-      }
-
-      const text = await response.text();
-      const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      const timestamp = new Date().toISOString().slice(0, 10);
-      const fileName = sanitizeFilename(prospectName);
-      link.href = url;
-      link.download = `${fileName}_${timestamp}.txt`;
-      link.click();
-      URL.revokeObjectURL(url);
-    } catch (error) {
-      console.error(error);
-      setMessageType("danger");
-      setMessage("No se pudo descargar la transcripción.");
     }
   };
 
@@ -434,11 +397,12 @@ export default function AudioRecorder({
             className="control-btn play"
             onClick={startRecording}
             disabled={processing || Boolean(savedAudioUrl)}
+            aria-label="Iniciar grabación"
           >
             ▶
           </button>
         ) : phase === "recording" ? (
-          <button type="button" className="control-btn stop" onClick={stopRecording}>
+          <button type="button" className="control-btn stop" onClick={stopRecording} aria-label="Detener grabación">
             ■
           </button>
         ) : null}
@@ -452,7 +416,7 @@ export default function AudioRecorder({
             </div>
           </div>
 
-          <audio controls src={savedAudioUrl || audioUrl} />
+          <audio controls src={savedAudioUrl || audioUrl} aria-label="Audio grabado" />
         </section>
       )}
 

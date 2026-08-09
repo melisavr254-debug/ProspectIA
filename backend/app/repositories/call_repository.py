@@ -241,7 +241,16 @@ class CallRepository:
             with conn.cursor() as cursor:
                 cursor.execute(
                     """
-                    SELECT id, prospect_name, phone, company, setter, call_datetime, status
+                    SELECT
+                        id,
+                        prospect_name,
+                        phone,
+                        company,
+                        setter,
+                        call_datetime,
+                        status,
+                        ai_score,
+                        ai_diagnosis
                     FROM calls
                     ORDER BY call_datetime DESC, id DESC
                     LIMIT %s OFFSET %s;
