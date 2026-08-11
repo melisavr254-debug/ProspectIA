@@ -1,0 +1,87 @@
+export const FILTER_DEFINITIONS = ["Problema", "Preparación", "Personalidad"];
+
+export const createSafeFilename = (value) => (value || "prospecto")
+  .trim()
+  .replace(/\s+/g, "_")
+  .replace(/[^a-zA-Z0-9_-]/g, "")
+  .substring(0, 60);
+
+export const getItemText = (item) => {
+  if (typeof item === "string") return item;
+  return item?.codigo_pregunta || item?.pregunta || item?.descripcion || item?.justificacion || "";
+};
+
+export const classificationClass = (classification) => {
+  if (classification === "Green Flag") return "green";
+  if (classification === "Red Flag") return "red";
+  if (classification === "Información insuficiente") return "yellow";
+  return "neutral";
+};
+
+export const getAnalysisViewModel = (analysisResult) => {
+  const aiJson = analysisResult?.summary?.ai_json ?? {};
+  const diagnosisInfo = aiJson.diagnostico_prospecto ?? {};
+  const classificationLabel = (
+    diagnosisInfo.clasificacion ||
+    diagnosisInfo.clasificacion_prospecto ||
+    diagnosisInfo.clasificacion_analisis ||
+    aiJson.clasificacion ||
+    aiJson.clasificacion_prospecto ||
+    aiJson.clasificacion_analisis ||
+    ""
+  ).toString().trim();
+  const isEvaluable = diagnosisInfo.llamada_evaluable === true ||
+    ["true", "yes", "si", "sí"].includes(
+      String(diagnosisInfo.llamada_evaluable).trim().toLowerCase(),
+    );
+  const scoreTotal = typeof diagnosisInfo.puntuacion_total === "number"
+    ? diagnosisInfo.puntuacion_total
+    : analysisResult?.summary?.score ?? 0;
+  const diagnosisText = diagnosisInfo.diagnostico || analysisResult?.summary?.diagnosis || "";
+  const diagnosisLabel = diagnosisText || classificationLabel || (
+    !isEvaluable ? "Información insuficiente" : scoreTotal >= 12 ? "Cliente ideal" : scoreTotal >= 9 ? "Potencial" : "No es fit"
+  );
+  const summaryGeneralText = aiJson.resumen_general?.trim() || aiJson.resumen_ejecutivo?.trim() || "";
+  const crmSummaryText = analysisResult?.summary?.crm_summary?.trim() || aiJson.resumen_para_crm?.trim() || "";
+  const nextActionText = aiJson.proxima_accion?.trim() || aiJson.proxima_accion_sugerida?.trim() || "";
+  const evaluatedQuestions = Array.isArray(aiJson.preguntas_evaluadas) ? aiJson.preguntas_evaluadas : [];
+  const filterScores = FILTER_DEFINITIONS.map((filterName) => {
+    const source = Array.isArray(aiJson.puntuacion_por_filtro)
+      ? aiJson.puntuacion_por_filtro.find((item) => item?.filtro === filterName)
+      : null;
+    const questions = evaluatedQuestions.filter((item) => item?.filtro === filterName);
+    const score = Number(source?.green_flags ?? questions.filter((item) => item?.clasificacion === "Green Flag").length) || 0;
+    return { name: filterName, score: Math.min(score, 5), questions };
+  });
+  const setterRating = aiJson.calificacion_setter ?? {};
+  const coveragePercent = typeof setterRating.porcentaje_cobertura === "number"
+    ? setterRating.porcentaje_cobertura
+    : typeof setterRating.coverage === "number" ? setterRating.coverage : null;
+  const questionsDone = typeof setterRating.preguntas_realizadas === "number" ? setterRating.preguntas_realizadas : null;
+  const questionsPartial = typeof setterRating.preguntas_abordadas_parcialmente === "number" ? setterRating.preguntas_abordadas_parcialmente : null;
+
+  return {
+    aiJson,
+    diagnosisInfo,
+    isEvaluable,
+    scoreTotal,
+    diagnosisLabel,
+    summaryGeneralText,
+    crmSummaryText,
+    nextActionText,
+    executiveSummaryText: summaryGeneralText || crmSummaryText,
+    evaluatedQuestions,
+    filterScores,
+    greenFlags: Array.isArray(diagnosisInfo.green_flags) ? diagnosisInfo.green_flags : [],
+    redFlags: Array.isArray(diagnosisInfo.red_flags) ? diagnosisInfo.red_flags : [],
+    pendingQuestions: Array.isArray(diagnosisInfo.preguntas_no_realizadas) ? diagnosisInfo.preguntas_no_realizadas : [],
+    insufficientInfo: Array.isArray(diagnosisInfo.informacion_insuficiente) ? diagnosisInfo.informacion_insuficiente : [],
+    coveragePercent,
+    questionsDone,
+    questionsPartial,
+    coverageMeta: coveragePercent !== null
+      ? `${coveragePercent}%${questionsDone !== null ? ` · ${questionsDone} pregunt${questionsDone === 1 ? "a" : "as"} realizadas` : ""}${questionsPartial ? ` · ${questionsPartial} parcialmente` : ""}`
+      : null,
+    motivoNoEvaluable: diagnosisInfo.motivo_no_evaluable?.trim() || "La transcripción no contiene información suficiente para evaluar al prospecto.",
+  };
+};

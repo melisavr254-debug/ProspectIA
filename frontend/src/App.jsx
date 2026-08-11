@@ -4,7 +4,14 @@ import WorkflowPanel from "./components/WorkflowPanel";
 import CallRegister from "./components/CallRegister";
 import AudioRecorder from "./components/AudioRecorder";
 import CallHistory from "./components/CallHistory";
+import ExpandableListCard from "./components/ExpandableListCard";
 import { API_URL } from "./config/api";
+import {
+  classificationClass,
+  createSafeFilename,
+  getAnalysisViewModel,
+  getItemText,
+} from "./utils/analysis";
 import "./App.css";
 
 const STEP_LABELS = {
@@ -38,26 +45,6 @@ const PAGE_CONTENT = {
     title: "Configuración",
     description: "Ajusta los proveedores y preferencias del flujo de ProspectIA.",
   },
-};
-
-const FILTER_DEFINITIONS = ["Problema", "Preparación", "Personalidad"];
-
-const createSafeFilename = (value) => (value || "prospecto")
-  .trim()
-  .replace(/\s+/g, "_")
-  .replace(/[^a-zA-Z0-9_-]/g, "")
-  .substring(0, 60);
-
-const getItemText = (item) => {
-  if (typeof item === "string") return item;
-  return item?.codigo_pregunta || item?.pregunta || item?.descripcion || item?.justificacion || "";
-};
-
-const classificationClass = (classification) => {
-  if (classification === "Green Flag") return "green";
-  if (classification === "Red Flag") return "red";
-  if (classification === "Información insuficiente") return "yellow";
-  return "neutral";
 };
 
 const initialAppState = {
@@ -153,7 +140,7 @@ function App() {
   const stepNumber = STEP_NUMBERS[currentStep];
 
  const handleNewCall = () => {
-  if (isProcessing && !isHistoryView) {
+  if (isProcessing) {
     return;
   }
 
@@ -289,63 +276,25 @@ const handleSelectCall = async (callId) => {
     dispatch({ type: "resetCall", view: "panel" });
   };
 
-  const aiJson = analysisResult?.summary?.ai_json ?? {};
-  const diagnosisInfo = aiJson.diagnostico_prospecto ?? {};
-  const classificationLabel =
-    (diagnosisInfo.clasificacion || diagnosisInfo.clasificacion_prospecto || diagnosisInfo.clasificacion_analisis || aiJson.clasificacion || aiJson.clasificacion_prospecto || aiJson.clasificacion_analisis || "")
-      .toString()
-      .trim();
-  const isEvaluable =
-    diagnosisInfo.llamada_evaluable === true ||
-    ["true", "yes", "si", "sí"].includes(
-      String(diagnosisInfo.llamada_evaluable).trim().toLowerCase()
-    );
-
-  const scoreTotal =
-    typeof diagnosisInfo.puntuacion_total === "number"
-      ? diagnosisInfo.puntuacion_total
-      : analysisResult?.summary?.score ?? 0;
-  const diagnosisText =
-    diagnosisInfo.diagnostico || analysisResult?.summary?.diagnosis || "";
-  const diagnosisLabel =
-    diagnosisText ||
-    classificationLabel ||
-    (!isEvaluable
-      ? "Información insuficiente"
-      : scoreTotal >= 12
-      ? "Cliente ideal"
-      : scoreTotal >= 9
-      ? "Potencial"
-      : "No es fit");
-  const summaryGeneralText =
-    aiJson.resumen_general?.trim() || aiJson.resumen_ejecutivo?.trim() || "";
-  const crmSummaryText =
-    analysisResult?.summary?.crm_summary?.trim() ||
-    aiJson.resumen_para_crm?.trim() || "";
-  const nextActionText =
-    aiJson.proxima_accion?.trim() || aiJson.proxima_accion_sugerida?.trim() || "";
-  const executiveSummaryText =
-    summaryGeneralText || crmSummaryText || "";
-
-  const evaluatedQuestions = Array.isArray(aiJson.preguntas_evaluadas)
-    ? aiJson.preguntas_evaluadas
-    : [];
-  const filterScores = FILTER_DEFINITIONS.map((filterName) => {
-    const source = Array.isArray(aiJson.puntuacion_por_filtro)
-      ? aiJson.puntuacion_por_filtro.find((item) => item?.filtro === filterName)
-      : null;
-    const questions = evaluatedQuestions.filter((item) => item?.filtro === filterName);
-    const score = Number(source?.green_flags ?? questions.filter((item) => item?.clasificacion === "Green Flag").length) || 0;
-    return { name: filterName, score: Math.min(score, 5), questions };
-  });
-  const greenFlags = Array.isArray(diagnosisInfo.green_flags) ? diagnosisInfo.green_flags : [];
-  const redFlags = Array.isArray(diagnosisInfo.red_flags) ? diagnosisInfo.red_flags : [];
-  const pendingQuestions = Array.isArray(diagnosisInfo.preguntas_no_realizadas)
-    ? diagnosisInfo.preguntas_no_realizadas
-    : [];
-  const insufficientInfo = Array.isArray(diagnosisInfo.informacion_insuficiente)
-    ? diagnosisInfo.informacion_insuficiente
-    : [];
+  const {
+    diagnosisInfo,
+    isEvaluable,
+    scoreTotal,
+    diagnosisLabel,
+    summaryGeneralText,
+    crmSummaryText,
+    nextActionText,
+    executiveSummaryText,
+    evaluatedQuestions,
+    filterScores,
+    greenFlags,
+    redFlags,
+    pendingQuestions,
+    insufficientInfo,
+    coveragePercent,
+    coverageMeta,
+    motivoNoEvaluable,
+  } = getAnalysisViewModel(analysisResult);
 
   const getQuestionByCode = (code) =>
   evaluatedQuestions.find(
@@ -355,27 +304,6 @@ const handleSelectCall = async (callId) => {
   const toggleSection = (section) => {
     dispatch({ type: "toggleSection", section });
   };
-
-  const setterRating = aiJson.calificacion_setter ?? {};
-  const coveragePercent =
-    typeof setterRating.porcentaje_cobertura === "number"
-      ? setterRating.porcentaje_cobertura
-      : typeof setterRating.coverage === "number"
-      ? setterRating.coverage
-      : null;
-  const questionsDone =
-    typeof setterRating.preguntas_realizadas === "number"
-      ? setterRating.preguntas_realizadas
-      : null;
-  const questionsPartial =
-    typeof setterRating.preguntas_abordadas_parcialmente === "number"
-      ? setterRating.preguntas_abordadas_parcialmente
-      : null;
-  const coverageMeta = coveragePercent !== null
-    ? `${coveragePercent}%${questionsDone !== null ? ` · ${questionsDone} pregunt${questionsDone === 1 ? "a" : "as"} realizadas` : ""}${questionsPartial ? ` · ${questionsPartial} parcialmente` : ""}`
-    : null;
-
-  const motivoNoEvaluable = diagnosisInfo.motivo_no_evaluable?.trim() || "La transcripción no contiene información suficiente para evaluar al prospecto.";
 
   const summaryLabelText = summaryGeneralText
     ? "Resumen general"
@@ -436,7 +364,11 @@ const handleSelectCall = async (callId) => {
           )}
         </header>
 
-        <section className={`page-grid ${activeView !== "new-call" ? "single-column" : ""}`}>
+        <section
+          className={`page-grid ${
+            activeView !== "new-call" ? "single-column" : ""
+          }`}
+        >
           <div className="main-column">
             {activeView === "panel" && (
               <section className="content-card page-empty-state">
@@ -474,7 +406,7 @@ const handleSelectCall = async (callId) => {
               </section>
             )}
 
-            {activeView === "history" && (
+            {activeView === "history" && !isHistoryView && (
               <CallHistory onSelectCall={handleSelectCall} />
             )}
 
@@ -501,6 +433,16 @@ const handleSelectCall = async (callId) => {
 {((activeView === "new-call" && currentCall && !isHistoryView) ||
   (activeView === "history" && currentCall && isHistoryView)) && (
               <>
+                {activeView === "history" && isHistoryView && (
+                  <button
+                    type="button"
+                    className="back-to-history-btn"
+                    onClick={() => dispatch({ type: "resetCall", view: "history" })}
+                  >
+                    Volver al historial
+                  </button>
+                )}
+
                 <section className="content-card call-summary">
                   <div className="card-title-row">
                     <h2>Detalle de llamada</h2>
@@ -685,58 +627,58 @@ const handleSelectCall = async (callId) => {
                             </div>
 
                             <ExpandableListCard
-    title="Green Flags"
-    subtitle="Señales positivas identificadas"
-    items={greenFlags}
-    icon="🟢"
-    sectionKey="green-flags"
-    expandedSections={expandedSections}
-    toggleSection={toggleSection}
-    getItemText={getItemText}
-    getQuestionByCode={getQuestionByCode}
-  />
+                                title="Green Flags"
+                                subtitle="Señales positivas identificadas"
+                                items={greenFlags}
+                                icon="🟢"
+                                sectionKey="green-flags"
+                                expandedSections={expandedSections}
+                                toggleSection={toggleSection}
+                                getItemText={getItemText}
+                                getQuestionByCode={getQuestionByCode}
+                              />
 
-{redFlags.length > 0 && (
-  <ExpandableListCard
-    title="Red Flags"
-    subtitle="Riesgos identificados"
-    items={redFlags}
-    icon="🔴"
-    sectionKey="red-flags"
-    expandedSections={expandedSections}
-    toggleSection={toggleSection}
-    getItemText={getItemText}
-    getQuestionByCode={getQuestionByCode}
-  />
-)}
+                            {redFlags.length > 0 && (
+                              <ExpandableListCard
+                                title="Red Flags"
+                                subtitle="Riesgos identificados"
+                                items={redFlags}
+                                icon="🔴"
+                                sectionKey="red-flags"
+                                expandedSections={expandedSections}
+                                toggleSection={toggleSection}
+                                getItemText={getItemText}
+                                getQuestionByCode={getQuestionByCode}
+                              />
+                            )}
 
-{pendingQuestions.length > 0 && (
-  <ExpandableListCard
-    title="Preguntas no realizadas"
-    subtitle="Aspectos que no se cubrieron durante la llamada"
-    items={pendingQuestions}
-    icon="🟡"
-    sectionKey="pending"
-    expandedSections={expandedSections}
-    toggleSection={toggleSection}
-    getItemText={getItemText}
-    getQuestionByCode={getQuestionByCode}
-  />
-)}
+                            {pendingQuestions.length > 0 && (
+                              <ExpandableListCard
+                                title="Preguntas no realizadas"
+                                subtitle="Aspectos que no se cubrieron durante la llamada"
+                                items={pendingQuestions}
+                                icon="🟡"
+                                sectionKey="pending"
+                                expandedSections={expandedSections}
+                                toggleSection={toggleSection}
+                                getItemText={getItemText}
+                                getQuestionByCode={getQuestionByCode}
+                              />
+                            )}
 
-{insufficientInfo.length > 0 && (
-  <ExpandableListCard
-    title="Información insuficiente"
-    subtitle="Aspectos que requieren mayor exploración"
-    items={insufficientInfo}
-    icon="⚪"
-    sectionKey="insufficient"
-    expandedSections={expandedSections}
-    toggleSection={toggleSection}
-    getItemText={getItemText}
-    getQuestionByCode={getQuestionByCode}
-  />
-)}
+                            {insufficientInfo.length > 0 && (
+                              <ExpandableListCard
+                                title="Información insuficiente"
+                                subtitle="Aspectos que requieren mayor exploración"
+                                items={insufficientInfo}
+                                icon="⚪"
+                                sectionKey="insufficient"
+                                expandedSections={expandedSections}
+                                toggleSection={toggleSection}
+                                getItemText={getItemText}
+                                getQuestionByCode={getQuestionByCode}
+                              />
+                            )}
 
                         {executiveSummaryText && (
                           <div className="executive-summary-card">
@@ -789,142 +731,16 @@ const handleSelectCall = async (callId) => {
             )}
           </div>
 
-          {(activeView === "new-call" || (activeView === "history" && isHistoryView)) && (
+          {activeView === "new-call" && (
             <aside className="side-column">
               <WorkflowPanel
                 currentStep={currentStep}
-                isHistoryView={isHistoryView}
+                isHistoryView={false}
               />
             </aside>
           )}
         </section>
       </main>
-    </div>
-  );
-}
-
-function ExpandableListCard({
-  title,
-  subtitle,
-  items,
-  icon,
-  sectionKey,
-  expandedSections,
-  toggleSection,
-  getItemText,
-  getQuestionByCode,
-}) {
-  const expanded = Boolean(expandedSections[sectionKey]);
-
-  return (
-    <div
-      className={`flag-card expandable-list-card ${
-        expanded ? "expanded" : ""
-      }`}
-    >
-      <button
-        type="button"
-        className="expandable-card-toggle"
-        onClick={() => toggleSection(sectionKey)}
-        aria-expanded={expanded}
-      >
-        <div className="expandable-card-main">
-          <div className="expandable-card-title">
-            <span className="expandable-card-icon">{icon}</span>
-
-            <div>
-              <strong>{title}</strong>
-              <span className="expandable-card-count">
-                {items.length}
-              </span>
-            </div>
-          </div>
-
-          <span
-            className="expandable-card-chevron"
-            aria-hidden="true"
-          >
-            {expanded ? "⌃" : "⌄"}
-          </span>
-        </div>
-
-        <span className="expandable-card-subtitle">
-          {subtitle}
-        </span>
-      </button>
-
-      {expanded && (
-        <div className="flag-detail-list">
-          {items.length > 0 ? (
-            items.map((item, index) => {
-              const code =
-                typeof item === "string"
-                  ? item
-                  : item?.codigo_pregunta;
-
-              const question =
-                getQuestionByCode?.(code) ||
-                (typeof item === "object" ? item : null);
-
-              return (
-                <article
-                  className="flag-detail-item"
-                  key={`${sectionKey}-${code || index}`}
-                >
-                  <div className="flag-detail-header">
-                    <span className="flag-detail-code">
-                      {code || `Elemento ${index + 1}`}
-                    </span>
-
-                    {question?.clasificacion && (
-                      <span
-                        className={`flag-detail-classification ${classificationClass(
-                          question.clasificacion
-                        )}`}
-                      >
-                        {question.clasificacion}
-                      </span>
-                    )}
-                  </div>
-
-                  {question?.pregunta && (
-                    <div className="flag-detail-question">
-                      <span>Pregunta</span>
-                      <p>{question.pregunta}</p>
-                    </div>
-                  )}
-
-                  {question?.evidencia && (
-                    <div className="flag-detail-evidence">
-                      <span>Evidencia</span>
-                      <p>{question.evidencia}</p>
-                    </div>
-                  )}
-
-                  {question?.justificacion && (
-                    <div className="flag-detail-justification">
-                      <span>Justificación</span>
-                      <p>{question.justificacion}</p>
-                    </div>
-                  )}
-
-                  {!question?.pregunta &&
-                    !question?.evidencia &&
-                    !question?.justificacion && (
-                      <p className="empty-detail">
-                        {getItemText(item)}
-                      </p>
-                    )}
-                </article>
-              );
-            })
-          ) : (
-            <p className="empty-detail">
-              No se identificaron elementos en esta categoría.
-            </p>
-          )}
-        </div>
-      )}
     </div>
   );
 }

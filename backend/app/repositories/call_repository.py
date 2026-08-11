@@ -236,11 +236,50 @@ class CallRepository:
                 )
                 return cursor.fetchone()
 
-    def list_calls(self, limit: int = 50, offset: int = 0):
+    def list_calls(
+        self,
+        limit: int = 50,
+        offset: int = 0,
+        search: str | None = None,
+        filter_name: str = "all",
+    ):
+        conditions = []
+        parameters: list[object] = []
+
+        if search and search.strip():
+            pattern = f"%{search.strip()}%"
+            conditions.append(
+                "(prospect_name ILIKE %s OR phone ILIKE %s OR company ILIKE %s "
+                "OR setter ILIKE %s OR ai_diagnosis ILIKE %s)"
+            )
+            parameters.extend([pattern] * 5)
+
+        if filter_name == "evaluated":
+            conditions.append(
+                "status = 'analyzed' AND COALESCE(ai_diagnosis, '') NOT ILIKE %s "
+                "AND COALESCE(ai_diagnosis, '') NOT ILIKE %s"
+            )
+            parameters.extend(["%información insuficiente%", "%informacion insuficiente%"])
+        elif filter_name == "insufficient":
+            conditions.append(
+                "(ai_diagnosis ILIKE %s OR ai_diagnosis ILIKE %s)"
+            )
+            parameters.extend(["%información insuficiente%", "%informacion insuficiente%"])
+        elif filter_name == "failed":
+            conditions.append("status = 'analysis_failed'")
+
+        where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+
         with get_connection() as conn:
             with conn.cursor() as cursor:
                 cursor.execute(
-                    """
+                    f"SELECT COUNT(*) FROM calls {where_clause};",
+                    parameters,
+                )
+                total = cursor.fetchone()[0]
+
+                cursor.execute(
+                    f"""
                     SELECT
                         id,
                         prospect_name,
@@ -252,12 +291,16 @@ class CallRepository:
                         ai_score,
                         ai_diagnosis
                     FROM calls
+                    {where_clause}
                     ORDER BY call_datetime DESC, id DESC
                     LIMIT %s OFFSET %s;
                     """,
-                    (limit, offset),
+                    [*parameters, limit, offset],
                 )
-                return cursor.fetchall()
+
+                rows = cursor.fetchall()
+
+                return rows, total
 
     def search(self, query: str, limit: int = 50):
         pattern = f"%{query.strip()}%"

@@ -34,7 +34,11 @@ export default function CallRegister({ onCallCreated }) {
   const handleSubmit = async (event) => {
     event.preventDefault();
 
-    if (!formData.prospect_name || !formData.phone || !formData.setter) {
+    const prospectName = formData.prospect_name.trim();
+    const phone = formData.phone.trim();
+    const setter = formData.setter.trim();
+
+    if (!prospectName || !phone || !setter) {
       setMessageType("danger");
       setMessage(
         "Completa la información requerida para continuar."
@@ -49,6 +53,11 @@ export default function CallRegister({ onCallCreated }) {
 
       const payload = {
         ...formData,
+        prospect_name: prospectName,
+        phone,
+        setter,
+        company: formData.company.trim(),
+        initial_notes: formData.initial_notes.trim(),
         call_datetime: formData.call_datetime || null,
       };
 
@@ -99,6 +108,8 @@ export default function CallRegister({ onCallCreated }) {
               name="prospect_name"
               value={formData.prospect_name}
               onChange={handleChange}
+              required
+              maxLength={150}
               placeholder="Ej. Carlos Mendoza"
             />
           </label>
@@ -110,6 +121,7 @@ export default function CallRegister({ onCallCreated }) {
               name="company"
               value={formData.company}
               onChange={handleChange}
+              maxLength={150}
               placeholder="Ej. TechCorp SA"
             />
           </label>
@@ -121,6 +133,8 @@ export default function CallRegister({ onCallCreated }) {
               name="phone"
               value={formData.phone}
               onChange={handleChange}
+              required
+              maxLength={30}
               placeholder="+52 55 1234 5678"
             />
           </label>
@@ -132,6 +146,8 @@ export default function CallRegister({ onCallCreated }) {
               name="setter"
               value={formData.setter}
               onChange={handleChange}
+              required
+              maxLength={100}
               placeholder="Ej. Ana"
             />
           </label>
@@ -155,6 +171,7 @@ export default function CallRegister({ onCallCreated }) {
             name="initial_notes"
             value={formData.initial_notes}
             onChange={handleChange}
+            maxLength={5000}
             placeholder="Contexto previo, intereses conocidos..."
           />
         </label>

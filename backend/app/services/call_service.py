@@ -1,9 +1,12 @@
+from app.schemas.call_history_list_response import CallHistoryListResponse
 from datetime import datetime
 
 from fastapi import HTTPException, UploadFile
 from fastapi.responses import PlainTextResponse
 
 from app.ai.summary_service import CallSummaryInput, SummaryService
+from app.ai.providers.openrouter_provider import OpenRouterResponseError
+from app.ai.validators.summary_validator import SummaryValidationError
 from app.repositories.call_repository import CallRepository
 from app.schemas.audio_response import AudioResponse
 from app.schemas.call_detail_response import CallDetailResponse
@@ -14,6 +17,7 @@ from app.schemas.summary_response import SummaryResponse
 from app.services.audio_service import AudioMetadata, AudioService
 from app.services.whisper_service import WhisperService
 from app.utils.filenames import generate_audio_name, generate_transcription_name
+from app.utils.logger import logger
 
 
 class CallService:
@@ -130,7 +134,8 @@ class CallService:
                 score=diagnosis["puntuacion_total"],
                 diagnosis=diagnosis["diagnostico"],
             )
-        except Exception:
+        except (OpenRouterResponseError, SummaryValidationError, RuntimeError, ValueError) as exc:
+            logger.warning("El análisis de la llamada %s no pudo completarse: %s", call_id, exc)
             try:
                 self.repository.change_status(call_id, "analysis_failed")
             except Exception:
@@ -163,6 +168,9 @@ class CallService:
                 summary=summary,
                 message=summary.message,
             )
+        except Exception:
+            logger.exception("Error inesperado al guardar el análisis de la llamada %s", call_id)
+            raise
 
         if not analysis_row:
             raise HTTPException(status_code=404, detail="Llamada no encontrada")
@@ -296,13 +304,17 @@ class CallService:
         self,
         limit: int = 50,
         offset: int = 0,
-    ) -> list[CallHistoryResponse]:
-        rows = self.repository.list_calls(
+        search: str | None = None,
+        filter_name: str = "all",
+    ) -> CallHistoryListResponse:
+        rows, total = self.repository.list_calls(
             limit=limit,
             offset=offset,
+            search=search,
+            filter_name=filter_name,
         )
 
-        return [
+        items = [
             CallHistoryResponse(
                 id=row[0],
                 prospect_name=row[1],
@@ -316,6 +328,11 @@ class CallService:
             )
             for row in rows
         ]
+
+        return CallHistoryListResponse(
+            items=items,
+            total=total,
+        )
 
     @staticmethod
     def _format_duration(duration_seconds: float | None) -> str:

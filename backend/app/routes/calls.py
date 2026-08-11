@@ -1,4 +1,5 @@
-from fastapi import APIRouter, File, UploadFile
+from app.schemas.call_history_list_response import CallHistoryListResponse
+from fastapi import APIRouter, File, Query, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse
 
 from app.schemas.audio_response import AudioResponse
@@ -18,14 +19,18 @@ def create_call(call: CallCreate) -> CallResponse:
     return service.create_call(call)
 
 
-@router.get("", response_model=list[CallHistoryResponse])
+@router.get("", response_model=CallHistoryListResponse)
 def list_calls(
-    limit: int = 50,
-    offset: int = 0,
-) -> list[CallHistoryResponse]:
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    search: str | None = Query(default=None, max_length=100),
+    filter: str = Query(default="all", pattern="^(all|evaluated|insufficient|failed)$"),
+) -> CallHistoryListResponse:
     return service.list_calls(
         limit=limit,
         offset=offset,
+        search=search,
+        filter_name=filter,
     )
 
 @router.get("/{call_id}", response_model=CallDetailResponse)

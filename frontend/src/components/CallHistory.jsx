@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { API_URL } from "../config/api";
 
 const formatDate = (value) => {
@@ -52,34 +52,55 @@ const getDiagnosisClass = (diagnosis = "") => {
   return "neutral";
 };
 
+const PAGE_SIZE = 10;
+
 export default function CallHistory({ onSelectCall }) {
   const [calls, setCalls] = useState([]);
+  const [totalCalls, setTotalCalls] = useState(0);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
+  const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const totalPages = Math.max(1, Math.ceil(totalCalls / PAGE_SIZE));
+  const firstVisibleCall = totalCalls === 0 ? 0 : page * PAGE_SIZE + 1;
+  const lastVisibleCall = Math.min((page + 1) * PAGE_SIZE, totalCalls);
+
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
 
     const loadHistory = async () => {
       setLoading(true);
       setError("");
 
       try {
-        const response = await fetch(`${API_URL}/api/calls`);
+        const params = new URLSearchParams({
+          limit: String(PAGE_SIZE),
+          offset: String(page * PAGE_SIZE),
+          filter,
+        });
+        if (search.trim()) {
+          params.set("search", search.trim());
+        }
+
+        const response = await fetch(`${API_URL}/api/calls?${params}`, {
+          signal: controller.signal,
+        });
 
         if (!response.ok) {
           throw new Error("No se pudo obtener el historial.");
         }
 
-        const data = await response.json();
+      const data = await response.json();
 
-        if (!cancelled) {
-          setCalls(Array.isArray(data) ? data : []);
-        }
+      if (!cancelled) {
+        setCalls(Array.isArray(data?.items) ? data.items : []);
+        setTotalCalls(Number(data?.total) || 0);
+      }
       } catch (err) {
-        if (!cancelled) {
+        if (!cancelled && err.name !== "AbortError") {
           setError(
             err?.message || "No se pudo cargar el historial de llamadas."
           );
@@ -95,63 +116,36 @@ export default function CallHistory({ onSelectCall }) {
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
-  }, []);
+  }, [search, filter, page]);
 
-  const filteredCalls = useMemo(() => {
-    const query = search.trim().toLowerCase();
+  const goToPage = (nextPage) => {
+    setPage(Math.min(Math.max(nextPage, 0), totalPages - 1));
+  };
 
-    return calls.filter((call) => {
-      const matchesSearch =
-        !query ||
-        [
-          call.prospect_name,
-          call.phone,
-          call.company,
-          call.setter,
-          call.diagnosis,
-        ]
-          .filter(Boolean)
-          .some((value) => String(value).toLowerCase().includes(query));
+  const handleSearchChange = (event) => {
+    setSearch(event.target.value);
+    setPage(0);
+  };
 
-      const diagnosis = String(call.diagnosis || "").toLowerCase();
-
-      let matchesFilter = true;
-
-      if (filter === "evaluated") {
-        matchesFilter =
-          call.status === "analyzed" &&
-          !diagnosis.includes("información insuficiente") &&
-          !diagnosis.includes("informacion insuficiente");
-      }
-
-      if (filter === "insufficient") {
-        matchesFilter =
-          diagnosis.includes("información insuficiente") ||
-          diagnosis.includes("informacion insuficiente");
-      }
-
-      if (filter === "failed") {
-        matchesFilter = call.status === "analysis_failed";
-      }
-
-      return matchesSearch && matchesFilter;
-    });
-  }, [calls, search, filter]);
+  const handleFilterChange = (nextFilter) => {
+    setFilter(nextFilter);
+    setPage(0);
+  };
 
   return (
     <section className="content-card history-card">
       <div className="history-header">
         <div>
           <span className="analysis-summary-label">Registro de llamadas</span>
-          <h2>Historial</h2>
           <p>
-            Consulta las llamadas procesadas y revisa nuevamente sus resultados.
+            Consulta las llamadas procesadas y revisa sus resultados.
           </p>
         </div>
 
         <div className="history-counter">
-          <strong>{calls.length}</strong>
+        <strong>{totalCalls}</strong>
           <span>llamadas</span>
         </div>
       </div>
@@ -163,7 +157,7 @@ export default function CallHistory({ onSelectCall }) {
           <input
             type="search"
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={handleSearchChange}
             placeholder="Buscar prospecto, teléfono o setter..."
             aria-label="Buscar en historial"
           />
@@ -173,7 +167,7 @@ export default function CallHistory({ onSelectCall }) {
           <button
             type="button"
             className={filter === "all" ? "active" : ""}
-            onClick={() => setFilter("all")}
+            onClick={() => handleFilterChange("all")}
           >
             Todas
           </button>
@@ -181,7 +175,7 @@ export default function CallHistory({ onSelectCall }) {
           <button
             type="button"
             className={filter === "evaluated" ? "active" : ""}
-            onClick={() => setFilter("evaluated")}
+            onClick={() => handleFilterChange("evaluated")}
           >
             Evaluadas
           </button>
@@ -189,7 +183,7 @@ export default function CallHistory({ onSelectCall }) {
           <button
             type="button"
             className={filter === "insufficient" ? "active" : ""}
-            onClick={() => setFilter("insufficient")}
+            onClick={() => handleFilterChange("insufficient")}
           >
             No evaluables
           </button>
@@ -197,7 +191,7 @@ export default function CallHistory({ onSelectCall }) {
           <button
             type="button"
             className={filter === "failed" ? "active" : ""}
-            onClick={() => setFilter("failed")}
+            onClick={() => handleFilterChange("failed")}
           >
             Fallidas
           </button>
@@ -226,7 +220,7 @@ export default function CallHistory({ onSelectCall }) {
         </div>
       )}
 
-      {!loading && !error && filteredCalls.length === 0 && (
+      {!loading && !error && calls.length === 0 && (
         <div className="history-state">
           <span className="history-empty-icon">◌</span>
           <h3>No hay llamadas para mostrar</h3>
@@ -238,9 +232,10 @@ export default function CallHistory({ onSelectCall }) {
         </div>
       )}
 
-      {!loading && !error && filteredCalls.length > 0 && (
-        <div className="history-list">
-          {filteredCalls.map((call) => {
+      {!loading && !error && calls.length > 0 && (
+        <>
+          <div className="history-list">
+            {calls.map((call) => {
             const diagnosisClass = getDiagnosisClass(call.diagnosis);
 
             return (
@@ -303,8 +298,41 @@ export default function CallHistory({ onSelectCall }) {
                 </span>
               </button>
             );
-          })}
-        </div>
+            })}
+          </div>
+
+          <nav className="history-pagination" aria-label="Paginación del historial">
+            <span className="history-pagination-summary">
+              Mostrando {firstVisibleCall}–{lastVisibleCall} de {totalCalls}
+            </span>
+
+            <div className="history-pagination-controls">
+              <button
+                type="button"
+                className="btn-secondary history-pagination-button"
+                onClick={() => goToPage(page - 1)}
+                disabled={page === 0 || loading}
+                aria-label="Página anterior"
+              >
+                Anterior
+              </button>
+
+              <span aria-live="polite">
+                Página {page + 1} de {totalPages}
+              </span>
+
+              <button
+                type="button"
+                className="btn-secondary history-pagination-button"
+                onClick={() => goToPage(page + 1)}
+                disabled={page >= totalPages - 1 || loading}
+                aria-label="Página siguiente"
+              >
+                Siguiente
+              </button>
+            </div>
+          </nav>
+        </>
       )}
     </section>
   );
