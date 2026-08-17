@@ -103,7 +103,11 @@ class AudioService:
 
     @staticmethod
     def stream(audio: AudioMetadata) -> FileResponse:
-        return FileResponse(path=audio.path, media_type=audio.media_type)
+        return FileResponse(
+            path=audio.path,
+            media_type=audio.media_type,
+            filename=audio.filename,
+        )
 
     @staticmethod
     def download(audio: AudioMetadata) -> FileResponse:

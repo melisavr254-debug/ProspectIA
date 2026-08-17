@@ -8,24 +8,63 @@ ENV_PATH = BACKEND_DIR / ".env"
 load_dotenv(dotenv_path=ENV_PATH)
 
 DATABASE_URL = os.getenv("DATABASE_URL")
+
 AUDIO_STORAGE_PATH = os.getenv("AUDIO_STORAGE_PATH")
-ENABLE_DB_CHECK = os.getenv("ENABLE_DB_CHECK", "false").lower() == "true"
+
+ENABLE_DB_CHECK = (
+    os.getenv("ENABLE_DB_CHECK", "false").lower() == "true"
+)
+
 AI_PROVIDER = os.getenv("AI_PROVIDER")
+
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
+
 OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL")
-OPENROUTER_URL = os.getenv("OPENROUTER_URL", "https://openrouter.ai/api/v1")
-OPENROUTER_TIMEOUT = int(os.getenv("OPENROUTER_TIMEOUT", "60"))
+
+OPENROUTER_URL = os.getenv(
+    "OPENROUTER_URL",
+    "https://openrouter.ai/api/v1",
+)
+
+OPENROUTER_TIMEOUT = int(
+    os.getenv("OPENROUTER_TIMEOUT", "60")
+)
+
+JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY")
+
+JWT_ALGORITHM = os.getenv(
+    "JWT_ALGORITHM",
+    "HS256",
+)
+
+JWT_EXPIRE_MINUTES = int(
+    os.getenv("JWT_EXPIRE_MINUTES", "60")
+)
 
 
 def get_cors_origins() -> list[str]:
-    origins = os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
-    return [origin.strip() for origin in origins.split(",") if origin.strip()]
+    origins = os.getenv(
+        "CORS_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173",
+    )
+
+    return [
+        origin.strip()
+        for origin in origins.split(",")
+        if origin.strip()
+    ]
 
 
 def get_audio_storage_path() -> Path:
-    """Return a resolved audio directory, using a safe project-local default."""
     default_path = BACKEND_DIR.parent / "storage" / "audios"
-    configured_path = Path(AUDIO_STORAGE_PATH) if AUDIO_STORAGE_PATH else default_path
+
+    configured_path = (
+        Path(AUDIO_STORAGE_PATH)
+        if AUDIO_STORAGE_PATH
+        else default_path
+    )
+
     if not configured_path.is_absolute():
         configured_path = BACKEND_DIR / configured_path
+
     return configured_path.resolve()

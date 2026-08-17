@@ -26,7 +26,6 @@ export default function ExpandableListCard({
             <span className="expandable-card-icon">{icon}</span>
             <div>
               <strong>{title}</strong>
-              <span className="expandable-card-count">{items.length}</span>
             </div>
           </div>
           <span className="expandable-card-chevron" aria-hidden="true">

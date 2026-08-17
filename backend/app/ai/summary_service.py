@@ -5,6 +5,8 @@ from typing import Any
 from app.ai.prompt_builder import PromptBuilder
 from app.ai.providers.openrouter_provider import OpenRouterProvider
 from app.ai.validators.summary_validator import SummaryValidator
+from app.utils.logger import logger
+
 
 
 @dataclass(frozen=True)
@@ -49,7 +51,14 @@ class SummaryService:
         call: CallSummaryInput,
         transcription: str | None,
     ) -> dict[str, Any]:
-        """Return the validated structured analysis for a call."""
+
         prompt = self.build_prompt(call, transcription)
+
         response = self.provider.analyze(prompt)
+
+        logger.warning(
+            "RESPUESTA DEL MODELO:\n%s",
+            response,
+        )
+
         return self.validator.validate(response)

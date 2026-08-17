@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import ENABLE_DB_CHECK, get_cors_origins
 from app.database.connection import test_database_connection
 from app.routes.calls import router as calls_router
+from app.routes.auth import router as auth_router
 
 app = FastAPI(
     title="ProspectIA API",
@@ -20,7 +21,7 @@ app.add_middleware(
 )
 
 app.include_router(calls_router)
-
+app.include_router(auth_router)
 
 @app.get("/")
 def root():

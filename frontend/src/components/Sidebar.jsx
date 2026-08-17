@@ -38,8 +38,8 @@ const SidebarIcon = ({ name }) => {
   }
 };
 
-export default function Sidebar({ isOpen, collapsed, activeView, onNavigate, onClose, onToggleCollapse }) {
-  return (
+export default function Sidebar({isOpen,collapsed,activeView,onNavigate,onClose,onToggleCollapse,onLogout,}) {
+return (
     <>
       <button
         type="button"
@@ -87,6 +87,13 @@ export default function Sidebar({ isOpen, collapsed, activeView, onNavigate, onC
             <div>
               <strong>Setter</strong>
               <p>Perfil del setter</p>
+              <button
+              type="button"
+              className="logout-btn"
+              onClick={onLogout}
+            >
+              Cerrar sesión
+            </button>
             </div>
           </div>
 

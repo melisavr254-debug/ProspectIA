@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useRef } from "react";
 import { API_URL } from "../config/api";
+import { getToken } from "../utils/auth";
 
 const formatTime = (value) => {
   const minutes = Math.floor(value / 60);
@@ -325,11 +326,16 @@ export default function AudioRecorder({
     uploadAbortControllerRef.current = controller;
 
     try {
-      const response = await fetch(`${API_URL}/api/calls/${callId}/audio`, {
-        method: "POST",
-        body: formData,
-        signal: controller.signal,
-      });
+      const response = await fetch(
+        `${API_URL}/api/calls/${callId}/audio`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${getToken()}`,
+          },
+          body: formData,
+        }
+      );
 
       if (!response.ok) {
         throw new Error("No fue posible procesar la llamada.");

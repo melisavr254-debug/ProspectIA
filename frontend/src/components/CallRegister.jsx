@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { API_URL } from "../config/api";
+import { getToken } from "../utils/auth";
 
 const getCurrentLocalDateTime = () => {
   const now = new Date();
@@ -65,6 +66,7 @@ export default function CallRegister({ onCallCreated }) {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          Authorization: `Bearer ${getToken()}`,
         },
         body: JSON.stringify(payload),
       });

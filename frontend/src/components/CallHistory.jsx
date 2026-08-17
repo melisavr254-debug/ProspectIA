@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { API_URL } from "../config/api";
+import { getToken } from "../utils/auth";
 
 const formatDate = (value) => {
   if (!value) return "Fecha no disponible";
@@ -85,9 +86,15 @@ export default function CallHistory({ onSelectCall }) {
           params.set("search", search.trim());
         }
 
-        const response = await fetch(`${API_URL}/api/calls?${params}`, {
-          signal: controller.signal,
-        });
+        const response = await fetch(
+          `${API_URL}/api/calls?${params}`,
+          {
+            signal: controller.signal,
+            headers: {
+              Authorization: `Bearer ${getToken()}`,
+            },
+          }
+        );
 
         if (!response.ok) {
           throw new Error("No se pudo obtener el historial.");

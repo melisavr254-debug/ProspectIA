@@ -1,4 +1,5 @@
 from typing import Any
+import logging
 
 import httpx
 
@@ -8,6 +9,8 @@ from app.config import (
     OPENROUTER_TIMEOUT,
     OPENROUTER_URL,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class OpenRouterConfigurationError(ValueError):
@@ -42,10 +45,11 @@ class OpenRouterProvider:
             raise ValueError("El prompt no puede estar vacío")
 
         self._validate_settings()
+        # OpenRouter no soporta response_format: json_object
+        # Confiamos en que el prompt pida explícitamente JSON
         payload = {
             "model": self.model,
             "messages": [{"role": "user", "content": prompt}],
-            "response_format": {"type": "json_object"},
         }
 
         if self._client:
@@ -69,6 +73,7 @@ class OpenRouterProvider:
 
     def _post(self, client: httpx.Client, payload: dict[str, Any]) -> httpx.Response:
         try:
+            logger.debug(f"Enviando solicitud a OpenRouter con modelo: {self.model}")
             response = client.post(
                 self.endpoint,
                 headers={
@@ -79,8 +84,10 @@ class OpenRouterProvider:
             )
 
             response.raise_for_status()
+            logger.debug(f"Respuesta de OpenRouter: status={response.status_code}, body={response.text}")
             return response
         except httpx.HTTPError as exc:
+            logger.error(f"Error HTTP de OpenRouter: {exc}")
             raise OpenRouterResponseError(
                 "No fue posible obtener una respuesta de OpenRouter"
             ) from exc
@@ -88,13 +95,17 @@ class OpenRouterProvider:
     @staticmethod
     def _extract_content(response: httpx.Response) -> str:
         try:
-            content = response.json()["choices"][0]["message"]["content"]
+            data = response.json()
+            logger.debug(f"JSON de OpenRouter: {data}")
+            content = data["choices"][0]["message"]["content"]
         except (IndexError, KeyError, TypeError, ValueError) as exc:
+            logger.error(f"Error al extraer contenido de OpenRouter: {exc}, response: {response.text}")
             raise OpenRouterResponseError(
                 "OpenRouter devolvió una respuesta con formato inesperado"
             ) from exc
 
         if not isinstance(content, str) or not content.strip():
+            logger.warning(f"OpenRouter devolvió contenido vacío: {repr(content)}")
             raise OpenRouterResponseError(
                 "OpenRouter devolvió una respuesta vacía"
             )

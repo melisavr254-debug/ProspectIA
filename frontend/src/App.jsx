@@ -1,17 +1,15 @@
-import { useEffect, useReducer, useRef } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import Sidebar from "./components/Sidebar";
 import WorkflowPanel from "./components/WorkflowPanel";
 import CallRegister from "./components/CallRegister";
 import AudioRecorder from "./components/AudioRecorder";
 import CallHistory from "./components/CallHistory";
 import ExpandableListCard from "./components/ExpandableListCard";
+import Login from "./components/Login";
 import { API_URL } from "./config/api";
-import {
-  classificationClass,
-  createSafeFilename,
-  getAnalysisViewModel,
-  getItemText,
-} from "./utils/analysis";
+import {getToken,isAuthenticated,logout,} from "./utils/auth";
+import {classificationClass,createSafeFilename,getAnalysisViewModel,getItemText,} 
+from "./utils/analysis";
 import "./App.css";
 
 const STEP_LABELS = {
@@ -136,10 +134,22 @@ function App() {
     activeView,
     isProcessing,
   } = state;
+  
+const [authenticated, setAuthenticated] = useState(
+  isAuthenticated()
+);
+
+const handleLogout = () => {
+  logout();
+
+  window.location.reload();
+};
+
+
   const analysisResultRef = useRef(null);
   const stepNumber = STEP_NUMBERS[currentStep];
 
- const handleNewCall = () => {
+const handleNewCall = () => {
   if (isProcessing) {
     return;
   }
@@ -186,7 +196,11 @@ function App() {
     }
 
     try {
-      const response = await fetch(`${API_URL}${transcriptionUrl}`);
+      const response = await fetch(`${API_URL}${transcriptionUrl}`, {
+      headers: {
+      Authorization: `Bearer ${getToken()}`,
+      },
+    });
       if (!response.ok) {
         throw new Error("No se pudo descargar la transcripción.");
       }
@@ -226,7 +240,11 @@ function App() {
 
 const handleSelectCall = async (callId) => {
   try {
-    const response = await fetch(`${API_URL}/api/calls/${callId}`);
+    const response = await fetch(`${API_URL}/api/calls/${callId}`, {
+      headers: {
+        Authorization: `Bearer ${getToken()}`,
+      },
+    });
 
     if (!response.ok) {
       throw new Error("No se pudo cargar la llamada.");
@@ -266,11 +284,10 @@ const handleSelectCall = async (callId) => {
     dispatch({ type: "analysisReady", result });
   };
 
-  useEffect(() => {
-    if (analysisResult?.summary && analysisResultRef.current) {
-      analysisResultRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-  }, [analysisResult]);
+
+
+  // Fetch global total of calls on app start so UI can show it immediately
+ 
 
   const handleFinishCall = () => {
     dispatch({ type: "resetCall", view: "panel" });
@@ -311,6 +328,14 @@ const handleSelectCall = async (callId) => {
     ? "Resumen para CRM"
     : "Resumen";
 
+  if (!authenticated) {
+  return (
+    <Login
+      onLogin={() => setAuthenticated(true)}
+    />
+  );
+}
+
   return (
     <div className={`app-shell ${sidebarCollapsed ? "collapsed" : ""}`}>
       <Sidebar
@@ -327,6 +352,8 @@ const handleSelectCall = async (callId) => {
         }}
         onClose={() => dispatch({ type: "sidebarOpen", value: false })}
         onToggleCollapse={handleToggleSidebar}
+        onLogout={handleLogout}
+
       />
 
       <main className={`main-area ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
@@ -339,29 +366,14 @@ const handleSelectCall = async (callId) => {
           ☰
         </button>
 
-        <header className="topbar">
-          <div className="page-title">
-            <span className="breadcrumb">ProspectIA</span>
-
-            <h1>{pageContent.title}</h1>
-
-            <p>{pageContent.description}</p>
-
-            {activeView === "new-call" && (
-              <p className="mobile-step-indicator">
-                Paso {stepNumber} de 4 <span aria-hidden="true">·</span>{" "}
-                {STEP_LABELS[currentStep]}
-              </p>
-            )}
+        <header className="app-topbar">
+          <div>
+            <h2>ProspectIA</h2>
           </div>
 
-          {activeView === "new-call" && analysisResult?.summary && (
-            <div className="page-actions">
-              <button type="button" className="btn-primary" onClick={handleNewCall} disabled={isProcessing}>
-                + Nueva llamada
-              </button>
-            </div>
-          )}
+          <div className="topbar-user">
+            Setter
+          </div>
         </header>
 
         <section
@@ -405,6 +417,7 @@ const handleSelectCall = async (callId) => {
                 </div>
               </section>
             )}
+
 
             {activeView === "history" && !isHistoryView && (
               <CallHistory onSelectCall={handleSelectCall} />
@@ -627,37 +640,36 @@ const handleSelectCall = async (callId) => {
                             </div>
 
                             <ExpandableListCard
-                                title="Green Flags"
-                                subtitle="Señales positivas identificadas"
-                                items={greenFlags}
-                                icon="🟢"
-                                sectionKey="green-flags"
-                                expandedSections={expandedSections}
-                                toggleSection={toggleSection}
-                                getItemText={getItemText}
-                                getQuestionByCode={getQuestionByCode}
-                              />
+                              title={`Green Flags (${greenFlags.length})`}
+                              subtitle="Señales positivas"
+                              items={greenFlags}
+                              icon=""
+                              sectionKey="greenFlags"
+                              expandedSections={expandedSections}
+                              toggleSection={toggleSection}
+                              getItemText={getItemText}
+                              getQuestionByCode={getQuestionByCode}
+                            />
 
-                            {redFlags.length > 0 && (
-                              <ExpandableListCard
-                                title="Red Flags"
-                                subtitle="Riesgos identificados"
-                                items={redFlags}
-                                icon="🔴"
-                                sectionKey="red-flags"
-                                expandedSections={expandedSections}
-                                toggleSection={toggleSection}
-                                getItemText={getItemText}
-                                getQuestionByCode={getQuestionByCode}
-                              />
-                            )}
+                            <ExpandableListCard
+                              title={`Red Flags (${redFlags.length})`}
+                              subtitle="Riesgos identificados"
+                              items={redFlags}
+                              icon=""
+                              sectionKey="red-flags"
+                              expandedSections={expandedSections}
+                              toggleSection={toggleSection}
+                              getItemText={getItemText}
+                              getQuestionByCode={getQuestionByCode}
+                              emptyMessage="No se identificaron Red Flags en esta llamada."
+                            />
 
                             {pendingQuestions.length > 0 && (
                               <ExpandableListCard
-                                title="Preguntas no realizadas"
+                                title={`Preguntas no realizadas (${pendingQuestions.length})`}
                                 subtitle="Aspectos que no se cubrieron durante la llamada"
                                 items={pendingQuestions}
-                                icon="🟡"
+                                icon=""
                                 sectionKey="pending"
                                 expandedSections={expandedSections}
                                 toggleSection={toggleSection}
@@ -668,10 +680,10 @@ const handleSelectCall = async (callId) => {
 
                             {insufficientInfo.length > 0 && (
                               <ExpandableListCard
-                                title="Información insuficiente"
+                                title={`Información insuficiente (${insufficientInfo.length})`}
                                 subtitle="Aspectos que requieren mayor exploración"
                                 items={insufficientInfo}
-                                icon="⚪"
+                                icon=""
                                 sectionKey="insufficient"
                                 expandedSections={expandedSections}
                                 toggleSection={toggleSection}
@@ -716,11 +728,6 @@ const handleSelectCall = async (callId) => {
                           </div>
                         )}
 
-                        <div className="finalize-action-row">
-                          <button type="button" className="btn-secondary" onClick={handleFinishCall}>
-                            Finalizar
-                          </button>
-                        </div>
                           </>
                         )}
                       </div>
@@ -740,6 +747,9 @@ const handleSelectCall = async (callId) => {
             </aside>
           )}
         </section>
+        <footer className="app-footer">
+              ProspectIA © 2026 | Plataforma inteligente para el análisis de llamadas.
+            </footer>
       </main>
     </div>
   );

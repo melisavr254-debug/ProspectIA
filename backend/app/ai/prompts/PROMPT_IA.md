@@ -464,6 +464,22 @@ La calificación de cobertura debe aparecer también dentro de `resumen_para_crm
 
 ---
 
+## [9️⃣ COMPILACIÓN DE LISTAS FINALES]
+
+Después de clasificar todas las 15 preguntas, compila exactamente estos 4 arrays en `diagnostico_prospecto`:
+
+1. **`green_flags`**: Extrae todos los códigos de preguntas clasificadas como "Green Flag". Formato: array de strings con los códigos (ej: `["1.1", "1.2", "2.1"]`). Si no hay Green Flags, deja el array vacío `[]`.
+
+2. **`red_flags`**: Extrae todos los códigos de preguntas clasificadas como "Red Flag". Formato: array de strings con los códigos (ej: `["1.3", "2.5"]`). Si no hay Red Flags, deja el array vacío `[]`.
+
+3. **`preguntas_no_realizadas`**: Extrae todos los códigos de preguntas clasificadas como "Pregunta no realizada". Formato: array de strings (ej: `["3.2", "3.3"]`). Si todas se abordaron, deja vacío.
+
+4. **`informacion_insuficiente`**: Extrae todos los códigos de preguntas clasificadas como "Información insuficiente". Formato: array de strings (ej: `["2.3"]`). Si no hay casos de información insuficiente, deja vacío.
+
+**Regla importante**: Si `llamada_evaluable` es `false`, estos 4 arrays deben estar siempre vacíos `[]`. No extraigas nada.
+
+---
+
 ## [🔟 CICLOS DE REVISIÓN INTERNA]
 
 Antes de entregar el JSON, realiza 4 ciclos internos:
@@ -511,199 +527,246 @@ No agregues comentarios del modelo.
 No menciones que la transcripción fue procesada por IA.
 No inventes información.
 
-Usa exactamente esta estructura:
+Usa exactamente esta estructura JSON:
 
 ```json
 {
-"datos_identificacion": {
-"fecha_llamada": "",
-"hora_inicio": "",
-"duracion_aproximada": "",
-"setter": "",
-"prospecto": "",
-"empresa": "",
-"telefono": ""
-},
-"diagnostico_prospecto": {
-"llamada_evaluable": true,
-"motivo_no_evaluable": "",
-"puntuacion_total": 0,
-"total_preguntas": 15,
-"diagnostico": "",
-"interpretacion": "",
-"green_flags": [],
-"red_flags": [],
-"preguntas_no_realizadas": [],
-"informacion_insuficiente": []
-},
-"puntuacion_por_filtro": [
-{
-"filtro": "Problema",
-"green_flags": 0,
-"total_preguntas": 5
-},
-{
-"filtro": "Preparación",
-"green_flags": 0,
-"total_preguntas": 5
-},
-{
-"filtro": "Personalidad",
-"green_flags": 0,
-"total_preguntas": 5
-}
-],
-"preguntas_evaluadas": [
-{
-"codigo_pregunta": "1.1",
-"filtro": "Problema",
-"pregunta": "Cuéntame, ¿qué está pasando en tu negocio ahora mismo?",
-"clasificacion": "",
-"evidencia": "",
-"justificacion": "",
-"puntuacion": 0
-},
-{
-"codigo_pregunta": "1.2",
-"filtro": "Problema",
-"pregunta": "¿Cuánto te está costando este problema, ya sea en tiempo, dinero o energía?",
-"clasificacion": "",
-"evidencia": "",
-"justificacion": "",
-"puntuacion": 0
-},
-{
-"codigo_pregunta": "1.3",
-"filtro": "Problema",
-"pregunta": "¿Desde cuándo arrastras esta situación?",
-"clasificacion": "",
-"evidencia": "",
-"justificacion": "",
-"puntuacion": 0
-},
-{
-"codigo_pregunta": "1.4",
-"filtro": "Problema",
-"pregunta": "¿Qué has intentado ya para resolverlo?",
-"clasificacion": "",
-"evidencia": "",
-"justificacion": "",
-"puntuacion": 0
-},
-{
-"codigo_pregunta": "1.5",
-"filtro": "Problema",
-"pregunta": "Si esto sigue igual 6 meses más, ¿qué pasa?",
-"clasificacion": "",
-"evidencia": "",
-"justificacion": "",
-"puntuacion": 0
-},
-{
-"codigo_pregunta": "2.1",
-"filtro": "Preparación",
-"pregunta": "¿Para cuándo necesitas tener esto resuelto?",
-"clasificacion": "",
-"evidencia": "",
-"justificacion": "",
-"puntuacion": 0
-},
-{
-"codigo_pregunta": "2.2",
-"filtro": "Preparación",
-"pregunta": "Del 1 al 10, ¿qué tan decidido estás a resolver esto ya?",
-"clasificacion": "",
-"evidencia": "",
-"justificacion": "",
-"puntuacion": 0
-},
-{
-"codigo_pregunta": "2.3",
-"filtro": "Preparación",
-"pregunta": "¿Cuánto has invertido ya en formación o herramientas este año?",
-"clasificacion": "",
-"evidencia": "",
-"justificacion": "",
-"puntuacion": 0
-},
-{
-"codigo_pregunta": "2.4",
-"filtro": "Preparación",
-"pregunta": "¿Cuántas horas semanales puedes dedicar a implementar?",
-"clasificacion": "",
-"evidencia": "",
-"justificacion": "",
-"puntuacion": 0
-},
-{
-"codigo_pregunta": "2.5",
-"filtro": "Preparación",
-"pregunta": "Si encuentras la solución perfecta, ¿qué estarías dispuesto a invertir?",
-"clasificacion": "",
-"evidencia": "",
-"justificacion": "",
-"puntuacion": 0
-},
-{
-"codigo_pregunta": "3.1",
-"filtro": "Personalidad",
-"pregunta": "¿Por qué crees que no has podido resolverlo solo?",
-"clasificacion": "",
-"evidencia": "",
-"justificacion": "",
-"puntuacion": 0
-},
-{
-"codigo_pregunta": "3.2",
-"filtro": "Personalidad",
-"pregunta": "¿Qué tan abierto estás a cambiar tu forma de hacer las cosas?",
-"clasificacion": "",
-"evidencia": "",
-"justificacion": "",
-"puntuacion": 0
-},
-{
-"codigo_pregunta": "3.3",
-"filtro": "Personalidad",
-"pregunta": "Cuando aprendes algo nuevo, ¿qué haces?",
-"clasificacion": "",
-"evidencia": "",
-"justificacion": "",
-"puntuacion": 0
-},
-{
-"codigo_pregunta": "3.4",
-"filtro": "Personalidad",
-"pregunta": "¿Qué es lo más importante para ti en este proceso?",
-"clasificacion": "",
-"evidencia": "",
-"justificacion": "",
-"puntuacion": 0
-},
-{
-"codigo_pregunta": "3.5",
-"filtro": "Personalidad",
-"pregunta": "¿Por qué yo debería trabajar contigo?",
-"clasificacion": "",
-"evidencia": "",
-"justificacion": "",
-"puntuacion": 0
-}
-],
-"calificacion_setter": {
-"preguntas_realizadas": 0,
-"preguntas_no_realizadas": 0,
-"preguntas_abordadas_parcialmente": 0,
-"porcentaje_cobertura": 0,
-"preguntas_importantes_no_cubiertas": [],
-"observaciones": "",
-"recomendaciones": []
-},
-"resumen_general": "",
-"proxima_accion_sugerida": "",
-"resumen_para_crm": ""
+  "datos_identificacion": {
+    "fecha_llamada": "",
+    "hora_inicio": "",
+    "duracion_aproximada": "",
+    "setter": "",
+    "prospecto": "",
+    "empresa": "",
+    "telefono": ""
+  },
+  "diagnostico_prospecto": {
+    "llamada_evaluable": true,
+    "motivo_no_evaluable": "",
+    "puntuacion_total": 0,
+    "total_preguntas": 15,
+    "diagnostico": "",
+    "interpretacion": "",
+    "green_flags": [],
+    "red_flags": [],
+    "preguntas_no_realizadas": [],
+    "informacion_insuficiente": []
+  },
+  "puntuacion_por_filtro": [
+    {
+      "filtro": "Problema",
+      "green_flags": 0,
+      "total_preguntas": 5
+    },
+    {
+      "filtro": "Preparación",
+      "green_flags": 0,
+      "total_preguntas": 5
+    },
+    {
+      "filtro": "Personalidad",
+      "green_flags": 0,
+      "total_preguntas": 5
+    }
+  ],
+  "preguntas_evaluadas": [
+    {
+      "codigo_pregunta": "1.1",
+      "filtro": "Problema",
+      "pregunta": "Cuéntame, ¿qué está pasando en tu negocio ahora mismo?",
+      "clasificacion": "",
+      "evidencia": "",
+      "justificacion": "",
+      "puntuacion": 0
+    },
+    {
+      "codigo_pregunta": "1.2",
+      "filtro": "Problema",
+      "pregunta": "¿Cuánto te está costando este problema, ya sea en tiempo, dinero o energía?",
+      "clasificacion": "",
+      "evidencia": "",
+      "justificacion": "",
+      "puntuacion": 0
+    },
+    {
+      "codigo_pregunta": "1.3",
+      "filtro": "Problema",
+      "pregunta": "¿Desde cuándo arrastras esta situación?",
+      "clasificacion": "",
+      "evidencia": "",
+      "justificacion": "",
+      "puntuacion": 0
+    },
+    {
+      "codigo_pregunta": "1.4",
+      "filtro": "Problema",
+      "pregunta": "¿Qué has intentado ya para resolverlo?",
+      "clasificacion": "",
+      "evidencia": "",
+      "justificacion": "",
+      "puntuacion": 0
+    },
+    {
+      "codigo_pregunta": "1.5",
+      "filtro": "Problema",
+      "pregunta": "Si esto sigue igual 6 meses más, ¿qué pasa?",
+      "clasificacion": "",
+      "evidencia": "",
+      "justificacion": "",
+      "puntuacion": 0
+    },
+    {
+      "codigo_pregunta": "2.1",
+      "filtro": "Preparación",
+      "pregunta": "¿Para cuándo necesitas tener esto resuelto?",
+      "clasificacion": "",
+      "evidencia": "",
+      "justificacion": "",
+      "puntuacion": 0
+    },
+    {
+      "codigo_pregunta": "2.2",
+      "filtro": "Preparación",
+      "pregunta": "Del 1 al 10, ¿qué tan decidido estás a resolver esto ya?",
+      "clasificacion": "",
+      "evidencia": "",
+      "justificacion": "",
+      "puntuacion": 0
+    },
+    {
+      "codigo_pregunta": "2.3",
+      "filtro": "Preparación",
+      "pregunta": "¿Cuánto has invertido ya en formación o herramientas este año?",
+      "clasificacion": "",
+      "evidencia": "",
+      "justificacion": "",
+      "puntuacion": 0
+    },
+    {
+      "codigo_pregunta": "2.4",
+      "filtro": "Preparación",
+      "pregunta": "¿Cuántas horas semanales puedes dedicar a implementar?",
+      "clasificacion": "",
+      "evidencia": "",
+      "justificacion": "",
+      "puntuacion": 0
+    },
+    {
+      "codigo_pregunta": "2.5",
+      "filtro": "Preparación",
+      "pregunta": "Si encuentras la solución perfecta, ¿qué estarías dispuesto a invertir?",
+      "clasificacion": "",
+      "evidencia": "",
+      "justificacion": "",
+      "puntuacion": 0
+    },
+    {
+      "codigo_pregunta": "3.1",
+      "filtro": "Personalidad",
+      "pregunta": "¿Por qué crees que no has podido resolverlo solo?",
+      "clasificacion": "",
+      "evidencia": "",
+      "justificacion": "",
+      "puntuacion": 0
+    },
+    {
+      "codigo_pregunta": "3.2",
+      "filtro": "Personalidad",
+      "pregunta": "¿Qué tan abierto estás a cambiar tu forma de hacer las cosas?",
+      "clasificacion": "",
+      "evidencia": "",
+      "justificacion": "",
+      "puntuacion": 0
+    },
+    {
+      "codigo_pregunta": "3.3",
+      "filtro": "Personalidad",
+      "pregunta": "Cuando aprendes algo nuevo, ¿qué haces?",
+      "clasificacion": "",
+      "evidencia": "",
+      "justificacion": "",
+      "puntuacion": 0
+    },
+    {
+      "codigo_pregunta": "3.4",
+      "filtro": "Personalidad",
+      "pregunta": "¿Qué es lo más importante para ti en este proceso?",
+      "clasificacion": "",
+      "evidencia": "",
+      "justificacion": "",
+      "puntuacion": 0
+    },
+    {
+      "codigo_pregunta": "3.5",
+      "filtro": "Personalidad",
+      "pregunta": "¿Por qué yo debería trabajar contigo?",
+      "clasificacion": "",
+      "evidencia": "",
+      "justificacion": "",
+      "puntuacion": 0
+    }
+  ],
+  "calificacion_setter": {
+    "preguntas_realizadas": 0,
+    "preguntas_no_realizadas": 0,
+    "preguntas_abordadas_parcialmente": 0,
+    "porcentaje_cobertura": 0,
+    "preguntas_importantes_no_cubiertas": [],
+    "observaciones": "",
+    "recomendaciones": []
+  },
+  "resumen_general": "",
+  "proxima_accion_sugerida": "",
+  "resumen_para_crm": ""
 }
 ```
+
+Importante: la salida del texto plano de `resumen_para_crm` debe ser un documento con encabezados exactos y no debe salir en formato de lista JSON. Un ejemplo válido es:
+
+```text
+DATOS DE IDENTIFICACIÓN
+Fecha de llamada: ...
+Hora de inicio: ...
+Duración aproximada: ...
+Setter: ...
+Prospecto: ...
+Empresa: ...
+Teléfono: ...
+
+DIAGNÓSTICO DEL PROSPECTO
+Diagnóstico (por puntuación): ...
+Nota importante: ...
+
+PUNTUACIÓN POR FILTRO
+Problema: ...
+Preparación: ...
+Personalidad: ...
+
+GREEN FLAGS PRINCIPALES
+- ...
+- ...
+
+RED FLAGS
+No se identificaron Red Flags en esta llamada.
+
+PREGUNTAS NO REALIZADAS / INFORMACIÓN INSUFICIENTE
+No realizadas: ...
+Información insuficiente: ...
+
+CALIFICACIÓN DE COBERTURA DEL SETTER
+Preguntas realizadas: ... | No realizadas: ... | Parciales: ...
+Cobertura: ...
+Recomendación: ...
+
+RESUMEN GENERAL
+...
+
+PRÓXIMA ACCIÓN SUGERIDA
+...
+```
+
+Si `red_flags` está vacío, escribe exactamente `No se identificaron Red Flags en esta llamada.` en esa sección.
+
 
 ---
 
@@ -731,17 +794,27 @@ El campo `resumen_para_crm` debe estar en texto plano, listo para copiarse al CR
 
 ### Caso A — Llamada evaluable (`"llamada_evaluable": true`)
 
-Incluye estas secciones, en este orden:
+Incluye estas secciones, en este orden y con estos títulos exactos:
 
-1. Datos de identificación.
-2. Diagnóstico del prospecto.
-3. Puntuación por filtro.
-4. Green Flags principales.
-5. Red Flags principales.
-6. Preguntas no realizadas o con información insuficiente.
-7. Calificación de cobertura del setter.
-8. Resumen general.
-9. Próxima acción sugerida.
+1. `DATOS DE IDENTIFICACIÓN`
+2. `DIAGNÓSTICO DEL PROSPECTO`
+3. `PUNTUACIÓN POR FILTRO`
+4. `GREEN FLAGS PRINCIPALES`
+5. `RED FLAGS`
+6. `PREGUNTAS NO REALIZADAS / INFORMACIÓN INSUFICIENTE`
+7. `CALIFICACIÓN DE COBERTURA DEL SETTER`
+8. `RESUMEN GENERAL`
+9. `PRÓXIMA ACCIÓN SUGERIDA`
+
+Reglas de formato:
+
+* Cada sección debe ir con su encabezado exacto, en mayúsculas, sin numeración extra.
+* El texto debe estar en español y listo para copiar al CRM.
+* En la sección `RED FLAGS`, si no hay riesgos detectados, escribe exactamente: `No se identificaron Red Flags en esta llamada.`
+* La sección `DIAGNÓSTICO DEL PROSPECTO` debe incluir diagnóstico, puntuación total y nota importante si la cobertura fue baja.
+* La sección `CALIFICACIÓN DE COBERTURA DEL SETTER` debe incluir preguntas realizadas, no realizadas, parciales, porcentaje de cobertura y recomendación.
+* `RESUMEN GENERAL` debe ser narrativo, entre 120 y 180 palabras, con problema, señales positivas, riesgos y siguiente paso.
+* `PRÓXIMA ACCIÓN SUGERIDA` debe ser un texto directo y accionable.
 
 Debe incluir explícitamente: diagnóstico, puntuación total, cobertura del setter y próxima acción recomendada.
 

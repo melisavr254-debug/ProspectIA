@@ -220,7 +220,32 @@ class CallService:
         return self.audio_service.stream(self.get_audio_metadata(call_id))
 
     def download_audio(self, call_id: int):
-        return self.audio_service.download(self.get_audio_metadata(call_id))
+        from fastapi.responses import FileResponse
+        from datetime import datetime as dt
+        from app.utils.filenames import slugify
+        
+        audio_meta = self.get_audio_metadata(call_id)
+        row = self.repository.get_recording_context(call_id)
+        
+        if row:
+            prospect_name, call_datetime = row[0], row[1]
+            
+            # Crear nombre de descarga: prospecto_fecha.webm
+            call_date = (
+                call_datetime.strftime("%d-%m-%Y") 
+                if call_datetime and isinstance(call_datetime, dt)
+                else dt.now().strftime("%d-%m-%Y")
+            )
+            download_filename = f"{slugify(prospect_name)}_{call_date}.webm"
+        else:
+            download_filename = audio_meta.filename
+        
+        # Crear FileResponse con el nombre de descarga personalizado
+        return FileResponse(
+            path=audio_meta.path,
+            media_type=audio_meta.media_type,
+            filename=download_filename,
+        )
 
     def download_transcription(self, call_id: int) -> PlainTextResponse:
         row = self.repository.get_transcription_download_data(call_id)
