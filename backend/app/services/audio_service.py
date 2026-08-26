@@ -7,6 +7,7 @@ from fastapi.responses import FileResponse
 from app.config import get_audio_storage_path
 from app.utils.validators import (
     validate_audio_chunk,
+    validate_audio_filename,
     validate_audio_media_type,
     validate_audio_size,
 )
@@ -31,6 +32,7 @@ class AudioService:
 
     def save(self, file: UploadFile, filename: str) -> AudioMetadata:
         media_type = validate_audio_media_type(file.content_type)
+        validate_audio_filename(file.filename, media_type)
         self.storage_path.mkdir(parents=True, exist_ok=True)
         file_path = self.storage_path / filename
         file_size = 0
@@ -41,8 +43,14 @@ class AudioService:
                 file_created = True
 
                 while chunk := file.file.read(UPLOAD_CHUNK_SIZE_BYTES):
+                    is_first_chunk = file_size == 0
                     file_size += len(chunk)
-                    validate_audio_chunk(file_size, chunk, media_type)
+                    validate_audio_chunk(
+                        file_size,
+                        chunk,
+                        media_type,
+                        is_first_chunk=is_first_chunk,
+                    )
                     buffer.write(chunk)
 
             validate_audio_size(file_size)

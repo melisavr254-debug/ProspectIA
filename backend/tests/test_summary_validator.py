@@ -126,6 +126,113 @@ class SummaryValidatorTests(unittest.TestCase):
         self.assertEqual(payload.get("resumen_ejecutivo"), "")
         self.assertEqual(payload.get("proxima_accion"), "")
 
+    def test_validate_normalizes_zero_score_question_placeholders_for_non_evaluable_call(self) -> None:
+        payload = {
+            "diagnostico_prospecto": {
+                "llamada_evaluable": False,
+                "motivo_no_evaluable": "La transcripción es ininteligible.",
+                "puntuacion_total": 0,
+                "diagnostico": "Información insuficiente – Llamada no evaluable",
+                "green_flags": [],
+                "red_flags": [],
+                "preguntas_no_realizadas": [],
+                "informacion_insuficiente": [],
+            },
+            "puntuacion_por_filtro": [
+                {"filtro": "Problema", "green_flags": 0},
+                {"filtro": "Preparación", "green_flags": 0},
+                {"filtro": "Personalidad", "green_flags": 0},
+            ],
+            "preguntas_evaluadas": [
+                {
+                    "codigo_pregunta": f"{group}.{question}",
+                    "filtro": "Problema",
+                    "pregunta": "Pregunta de plantilla",
+                    "clasificacion": "Pregunta no realizada",
+                    "evidencia": "No se menciona en la llamada",
+                    "justificacion": "",
+                    "puntuacion": 0,
+                }
+                for group in range(1, 4)
+                for question in range(1, 6)
+            ],
+            "resumen_para_crm": "Datos y diagnóstico",
+            "resumen_general": "",
+            "proxima_accion_sugerida": "",
+        }
+
+        result = SummaryValidator().validate(payload)
+
+        self.assertEqual(result["preguntas_evaluadas"], [])
+
+    def test_validate_rebuilds_crm_summary_with_canonical_sections(self) -> None:
+        questions = []
+        green_codes = ["1.1", "1.2", "1.4", "2.1", "2.3", "3.1", "3.2", "3.4"]
+        for code in [f"{group}.{question}" for group in range(1, 4) for question in range(1, 6)]:
+            classification = "Green Flag" if code in green_codes else "Red Flag"
+            questions.append(
+                {
+                    "codigo_pregunta": code,
+                    "filtro": "Problema" if code.startswith("1.") else "Preparación" if code.startswith("2.") else "Personalidad",
+                    "pregunta": f"Pregunta {code}",
+                    "clasificacion": classification,
+                    "evidencia": "Se mencionó en la llamada" if classification == "Green Flag" else "No se mencionó en la llamada",
+                    "justificacion": "Justificación de prueba",
+                    "puntuacion": 1 if classification == "Green Flag" else 0,
+                }
+            )
+
+        payload = {
+            "datos_identificacion": {
+                "fecha_llamada": "25/08/2026",
+                "hora_inicio": "17:40",
+                "duracion_aproximada": "07:22",
+                "setter": "admin",
+                "prospecto": "Abimelec",
+                "empresa": "N/A",
+                "telefono": "+522331191530",
+            },
+            "diagnostico_prospecto": {
+                "llamada_evaluable": True,
+                "motivo_no_evaluable": "",
+                "puntuacion_total": 8,
+                "total_preguntas": 15,
+                "diagnostico": "Dudoso",
+                "interpretacion": "Prospecto con un problema real pero requiere más claridad en decisión y costo.",
+                "green_flags": ["1.1", "1.2", "1.4", "2.1", "2.3", "3.1", "3.2", "3.4"],
+                "red_flags": ["1.3", "1.5", "2.2", "2.4", "2.5", "3.3", "3.5"],
+                "preguntas_no_realizadas": [],
+                "informacion_insuficiente": [],
+            },
+            "puntuacion_por_filtro": [
+                {"filtro": "Problema", "green_flags": 3, "total_preguntas": 5},
+                {"filtro": "Preparación", "green_flags": 2, "total_preguntas": 5},
+                {"filtro": "Personalidad", "green_flags": 3, "total_preguntas": 5},
+            ],
+            "preguntas_evaluadas": questions,
+            "calificacion_setter": {
+                "preguntas_realizadas": 11,
+                "preguntas_no_realizadas": 2,
+                "preguntas_abordadas_parcialmente": 2,
+                "porcentaje_cobertura": 86.67,
+                "preguntas_importantes_no_cubiertas": ["2.2", "2.5"],
+                "observaciones": "Se cubrió la mayor parte de la calificación.",
+                "recomendaciones": ["Ajustar el cierre de presupuesto.", "Profundizar costos del problema."],
+            },
+            "resumen_general": "El prospecto muestra un problema operativo real y una buena apertura al cambio, pero aún falta definir la urgencia y la inversión.",
+            "resumen_ejecutivo": "El prospecto muestra un problema operativo real y una buena apertura al cambio, pero aún falta definir la urgencia y la inversión.",
+            "proxima_accion_sugerida": "Envíar propuesta comercial y agendar una reunión de seguimiento para definir inversión y cronograma.",
+            "proxima_accion": "Envíar propuesta comercial y agendar una reunión de seguimiento para definir inversión y cronograma.",
+            "resumen_para_crm": "DATOS DE IDENTIFICACIÓNFecha de llamada: 25/08/2026Hora de inicio: 17:40Duración aproximada: 07:22Setter: adminProspecto: AbimelecEmpresa: N/A",
+        }
+
+        result = SummaryValidator().validate(payload)
+
+        self.assertIn("DATOS DE IDENTIFICACIÓN\nFecha de llamada: 25/08/2026", result["resumen_para_crm"])
+        self.assertIn("PUNTUACIÓN POR FILTRO\nProblema: 3 de 5", result["resumen_para_crm"])
+        self.assertIn("PRÓXIMA ACCIÓN SUGERIDA", result["resumen_para_crm"])
+        self.assertIn("RED FLAGS", result["resumen_para_crm"])
+
 
 if __name__ == "__main__":
     unittest.main()

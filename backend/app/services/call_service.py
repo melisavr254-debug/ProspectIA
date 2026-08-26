@@ -1,4 +1,5 @@
 from app.schemas.call_history_list_response import CallHistoryListResponse
+from app.schemas.call_stats_response import CallStatsResponse
 from datetime import datetime
 
 from fastapi import HTTPException, UploadFile
@@ -18,6 +19,7 @@ from app.services.audio_service import AudioMetadata, AudioService
 from app.services.whisper_service import WhisperService
 from app.utils.filenames import generate_audio_name, generate_transcription_name
 from app.utils.logger import logger
+from app.utils.validators import audio_extension_for_media_type, validate_audio_media_type
 
 
 class CallService:
@@ -35,14 +37,15 @@ class CallService:
         self.whisper_service = whisper_service or WhisperService()
         self.summary_service = summary_service or SummaryService()
 
-    def create_call(self, call: CallCreate) -> CallResponse:
+    def create_call(self,call: CallCreate,current_user: dict,) -> CallResponse:
         call_datetime = call.call_datetime or datetime.now()
         company = call.company or "N/A"
         row = self.repository.create_call(
+            user_id=current_user["user_id"],
             prospect_name=call.prospect_name,
             phone=call.phone,
             company=company,
-            setter=call.setter,
+            setter=current_user["username"],
             call_datetime=call_datetime,
             initial_notes=call.initial_notes,
         )
@@ -58,15 +61,25 @@ class CallService:
             message="Llamada registrada correctamente",
         )
 
-    def upload_audio(self, call_id: int, file: UploadFile) -> AudioResponse:
-        call_data = self.repository.get_recording_context(call_id)
+    def upload_audio(
+        self,
+        call_id: int,
+        file: UploadFile,
+        user_id: int | None = None,
+    ) -> AudioResponse:
+        call_data = self.repository.get_recording_context(
+            call_id,
+            user_id=user_id,
+        )
         if not call_data:
             raise HTTPException(status_code=404, detail="No existe la llamada registrada")
 
+        media_type = validate_audio_media_type(file.content_type)
         filename = generate_audio_name(
             prospect_name=call_data[0],
             call_datetime=call_data[1] or datetime.now(),
             call_id=call_id,
+            extension=audio_extension_for_media_type(media_type),
         )
 
         try:
@@ -109,6 +122,66 @@ class CallService:
         if not analysis_context:
             raise HTTPException(status_code=404, detail="Llamada no encontrada")
 
+        summary = self._analyze_transcription(
+            call_id=call_id,
+            analysis_context=analysis_context,
+            transcription=transcription.text,
+            duration_seconds=transcription.duration_seconds,
+        )
+
+        return AudioResponse(
+            call_id=row[0],
+            filename=row[1],
+            audio_path=row[2],
+            status=summary.status,
+            stream_url=f"/api/calls/{call_id}/audio/stream",
+            download_url=f"/api/calls/{call_id}/audio/download",
+            transcription_download_url=(
+                f"/api/calls/{call_id}/transcription/download"
+            ),
+            summary=summary,
+            message=(
+                "Audio, transcripción y análisis generados correctamente"
+                if summary.status == "analyzed"
+                else summary.message
+            ),
+        )
+
+    def retry_analysis(
+        self,
+        call_id: int,
+        user_id: int | None = None,
+    ) -> SummaryResponse:
+        """Re-run an analysis from a stored transcription without re-uploading audio."""
+        call = self.get_call_detail(call_id, user_id=user_id)
+        transcription = (call.transcription or "").strip()
+        if not transcription:
+            raise HTTPException(
+                status_code=409,
+                detail="La llamada no tiene una transcripción disponible para analizar",
+            )
+
+        return self._analyze_transcription(
+            call_id=call_id,
+            analysis_context=(
+                call.setter,
+                call.prospect_name,
+                call.company,
+                call.phone,
+                call.call_datetime,
+            ),
+            transcription=transcription,
+            duration_seconds=call.audio_duration_seconds,
+        )
+
+    def _analyze_transcription(
+        self,
+        *,
+        call_id: int,
+        analysis_context: tuple,
+        transcription: str,
+        duration_seconds: float | None,
+    ) -> SummaryResponse:
         try:
             analysis = self.summary_service.analyze(
                 CallSummaryInput(
@@ -117,9 +190,9 @@ class CallService:
                     company=analysis_context[2],
                     phone=analysis_context[3],
                     call_datetime=analysis_context[4],
-                    duration=self._format_duration(transcription.duration_seconds),
+                    duration=self._format_duration(duration_seconds),
                 ),
-                transcription.text,
+                transcription,
             )
             diagnosis = analysis["diagnostico_prospecto"]
             analysis_row = self.repository.save_ai_analysis(
@@ -141,7 +214,7 @@ class CallService:
             except Exception:
                 pass
 
-            summary = SummaryResponse(
+            return SummaryResponse(
                 call_id=call_id,
                 summary="",
                 crm_summary="",
@@ -155,19 +228,6 @@ class CallService:
                 ),
                 ai_json=None,
             )
-            return AudioResponse(
-                call_id=row[0],
-                filename=row[1],
-                audio_path=row[2],
-                status=summary.status,
-                stream_url=f"/api/calls/{call_id}/audio/stream",
-                download_url=f"/api/calls/{call_id}/audio/download",
-                transcription_download_url=(
-                    f"/api/calls/{call_id}/transcription/download"
-                ),
-                summary=summary,
-                message=summary.message,
-            )
         except Exception:
             logger.exception("Error inesperado al guardar el análisis de la llamada %s", call_id)
             raise
@@ -175,7 +235,7 @@ class CallService:
         if not analysis_row:
             raise HTTPException(status_code=404, detail="Llamada no encontrada")
 
-        summary = SummaryResponse(
+        return SummaryResponse(
             call_id=analysis_row[0],
             summary=analysis_row[1],
             crm_summary=analysis_row[2],
@@ -187,22 +247,15 @@ class CallService:
             ai_json=analysis,
         )
 
-        return AudioResponse(
-            call_id=row[0],
-            filename=row[1],
-            audio_path=row[2],
-            status=summary.status,
-            stream_url=f"/api/calls/{call_id}/audio/stream",
-            download_url=f"/api/calls/{call_id}/audio/download",
-            transcription_download_url=(
-                f"/api/calls/{call_id}/transcription/download"
-            ),
-            summary=summary,
-            message="Audio, transcripción y análisis generados correctamente",
+    def get_audio_metadata(
+        self,
+        call_id: int,
+        user_id: int | None = None,
+    ) -> AudioMetadata:
+        row = self.repository.get_audio(
+            call_id,
+            user_id=user_id,
         )
-
-    def get_audio_metadata(self, call_id: int) -> AudioMetadata:
-        row = self.repository.get_audio(call_id)
         if not row:
             raise HTTPException(status_code=404, detail="Llamada no encontrada")
 
@@ -216,16 +269,35 @@ class CallService:
             media_type=mime_type,
         )
 
-    def stream_audio(self, call_id: int):
-        return self.audio_service.stream(self.get_audio_metadata(call_id))
+    def stream_audio(
+        self,
+        call_id: int,
+        user_id: int | None = None,
+    ):
+        return self.audio_service.stream(
+            self.get_audio_metadata(
+                call_id,
+                user_id=user_id,
+            )
+        )
 
-    def download_audio(self, call_id: int):
+    def download_audio(
+        self,
+        call_id: int,
+        user_id: int | None = None,
+    ):
         from fastapi.responses import FileResponse
         from datetime import datetime as dt
         from app.utils.filenames import slugify
         
-        audio_meta = self.get_audio_metadata(call_id)
-        row = self.repository.get_recording_context(call_id)
+        audio_meta = self.get_audio_metadata(
+            call_id,
+            user_id=user_id,
+        )
+        row = self.repository.get_recording_context(
+            call_id,
+            user_id=user_id,
+        )
         
         if row:
             prospect_name, call_datetime = row[0], row[1]
@@ -247,8 +319,15 @@ class CallService:
             filename=download_filename,
         )
 
-    def download_transcription(self, call_id: int) -> PlainTextResponse:
-        row = self.repository.get_transcription_download_data(call_id)
+    def download_transcription(
+        self,
+        call_id: int,
+        user_id: int | None = None,
+    ) -> PlainTextResponse:
+        row = self.repository.get_transcription_download_data(
+            call_id,
+            user_id=user_id,
+        )
         if not row:
             raise HTTPException(status_code=404, detail="Llamada no encontrada")
 
@@ -291,8 +370,15 @@ class CallService:
             headers={"Content-Disposition": f'attachment; filename="{filename}"'},
         )
 
-    def get_call_detail(self, call_id: int) -> CallDetailResponse:
-        row = self.repository.get_by_id(call_id)
+    def get_call_detail(
+        self,
+        call_id: int,
+        user_id: int | None = None,
+    ) -> CallDetailResponse:
+        row = self.repository.get_by_id(
+            call_id,
+            user_id=user_id,
+        )
 
         if not row:
             raise HTTPException(
@@ -324,6 +410,26 @@ class CallService:
             created_at=row[20],
             updated_at=row[21],
         )
+    def get_stats(self, user_id: int | None = None) -> CallStatsResponse:
+        (
+            total,
+            evaluated,
+            insufficient,
+            failed,
+            average_score,
+        ) = self.repository.get_stats(user_id=user_id)
+
+        return CallStatsResponse(
+            total=total,
+            evaluated=evaluated,
+            insufficient=insufficient,
+            failed=failed,
+            average_score=(
+                round(float(average_score), 1)
+                if average_score is not None
+                else None
+            ),
+        )
 
     def list_calls(
         self,
@@ -331,12 +437,14 @@ class CallService:
         offset: int = 0,
         search: str | None = None,
         filter_name: str = "all",
+        user_id: int | None = None,
     ) -> CallHistoryListResponse:
         rows, total = self.repository.list_calls(
             limit=limit,
             offset=offset,
             search=search,
             filter_name=filter_name,
+            user_id=user_id,
         )
 
         items = [

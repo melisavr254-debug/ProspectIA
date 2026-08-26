@@ -150,6 +150,20 @@ AUDIO_STORAGE_PATH=../storage/audios
 
 > Nota: El archivo `.env` no debe compartirse públicamente ni subirse al repositorio, ya que puede contener credenciales o información sensible.
 
+### Límites de solicitudes
+
+La API limita las solicitudes por IP y, cuando existe, por token de acceso. Al superar un límite responde con `429 Too Many Requests` y el encabezado `Retry-After`.
+
+| Variable | Valor predeterminado | Alcance |
+| --- | ---: | --- |
+| `RATE_LIMIT_DEFAULT_REQUESTS` / `RATE_LIMIT_DEFAULT_WINDOW_SECONDS` | 120 / 60 | Endpoints de API generales |
+| `RATE_LIMIT_AUTH_REQUESTS` / `RATE_LIMIT_AUTH_WINDOW_SECONDS` | 5 / 60 | Inicio de sesión |
+| `RATE_LIMIT_AUDIO_REQUESTS` / `RATE_LIMIT_AUDIO_WINDOW_SECONDS` | 5 / 600 | Carga de audio |
+| `RATE_LIMIT_PUBLIC_REQUESTS` / `RATE_LIMIT_PUBLIC_WINDOW_SECONDS` | 30 / 60 | Raíz, estado y documentación |
+| `RATE_LIMIT_MAX_BUCKETS` | 20000 | Máximo de identidades conservadas en memoria |
+
+Si la API se publica detrás de un proxy inverso, configura `TRUSTED_PROXY_IPS` con sus IPs separadas por comas. Solo entonces se confiará en `X-Forwarded-For`.
+
 ## Estado actual del prototipo
 
 Actualmente el prototipo cuenta con:

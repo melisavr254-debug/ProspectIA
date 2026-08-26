@@ -11,6 +11,7 @@ class CallRepository:
     def create_call(
         self,
         *,
+        user_id: int,
         prospect_name: str,
         phone: str,
         company: str,
@@ -23,13 +24,14 @@ class CallRepository:
                 cursor.execute(
                     """
                     INSERT INTO calls (
-                        prospect_name, phone, company, setter, call_datetime,
+                        user_id, prospect_name, phone, company, setter, call_datetime,
                         initial_notes, status
                     )
-                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                     RETURNING id, prospect_name, phone, company, setter, call_datetime, status;
                     """,
                     (
+                        user_id,
                         prospect_name,
                         phone,
                         company,
@@ -41,22 +43,39 @@ class CallRepository:
                 )
                 return cursor.fetchone()
 
-    def get_by_id(self, call_id: int):
+    def get_by_id(self, call_id: int, user_id: int | None = None):
         with get_connection() as conn:
             with conn.cursor() as cursor:
-                cursor.execute(
-                    """
-                    SELECT
-                        id, prospect_name, phone, company, setter, call_datetime,
-                        initial_notes, audio_filename, audio_path, audio_mime_type,
-                        audio_size_bytes, audio_duration_seconds, transcription,
-                        ai_summary, crm_summary, ai_json,
-                        ai_score, ai_diagnosis, analysis_date, status, created_at, updated_at
-                    FROM calls
-                    WHERE id = %s;
-                    """,
-                    (call_id,),
-                )
+                if user_id is None:
+                    cursor.execute(
+                        """
+                        SELECT
+                            id, prospect_name, phone, company, setter, call_datetime,
+                            initial_notes, audio_filename, audio_path, audio_mime_type,
+                            audio_size_bytes, audio_duration_seconds, transcription,
+                            ai_summary, crm_summary, ai_json,
+                            ai_score, ai_diagnosis, analysis_date, status, created_at, updated_at
+                        FROM calls
+                        WHERE id = %s;
+                        """,
+                        (call_id,),
+                    )
+                else:
+                    cursor.execute(
+                        """
+                        SELECT
+                            id, prospect_name, phone, company, setter, call_datetime,
+                            initial_notes, audio_filename, audio_path, audio_mime_type,
+                            audio_size_bytes, audio_duration_seconds, transcription,
+                            ai_summary, crm_summary, ai_json,
+                            ai_score, ai_diagnosis, analysis_date, status, created_at, updated_at
+                        FROM calls
+                        WHERE id = %s
+                          AND user_id = %s;
+                        """,
+                        (call_id, user_id),
+                    )
+
                 return cursor.fetchone()
 
     def exists(self, call_id: int) -> bool:
@@ -65,26 +84,58 @@ class CallRepository:
                 cursor.execute("SELECT EXISTS(SELECT 1 FROM calls WHERE id = %s);", (call_id,))
                 return cursor.fetchone()[0]
 
-    def get_recording_context(self, call_id: int):
+    def get_recording_context(
+        self,
+        call_id: int,
+        user_id: int | None = None,
+    ):
         with get_connection() as conn:
             with conn.cursor() as cursor:
-                cursor.execute(
-                    "SELECT prospect_name, call_datetime FROM calls WHERE id = %s;",
-                    (call_id,),
-                )
+                if user_id is None:
+                    cursor.execute(
+                        """
+                        SELECT prospect_name, call_datetime
+                        FROM calls
+                        WHERE id = %s;
+                        """,
+                        (call_id,),
+                    )
+                else:
+                    cursor.execute(
+                        """
+                        SELECT prospect_name, call_datetime
+                        FROM calls
+                        WHERE id = %s
+                          AND user_id = %s;
+                        """,
+                        (call_id, user_id),
+                    )
+
                 return cursor.fetchone()
 
-    def get_audio(self, call_id: int):
+    def get_audio(self, call_id: int, user_id: int | None = None):
         with get_connection() as conn:
             with conn.cursor() as cursor:
-                cursor.execute(
-                    """
-                    SELECT audio_filename, audio_path, audio_mime_type
-                    FROM calls
-                    WHERE id = %s;
-                    """,
-                    (call_id,),
-                )
+                if user_id is None:
+                    cursor.execute(
+                        """
+                        SELECT audio_filename, audio_path, audio_mime_type
+                        FROM calls
+                        WHERE id = %s;
+                        """,
+                        (call_id,),
+                    )
+                else:
+                    cursor.execute(
+                        """
+                        SELECT audio_filename, audio_path, audio_mime_type
+                        FROM calls
+                        WHERE id = %s
+                          AND user_id = %s;
+                        """,
+                        (call_id, user_id),
+                    )
+
                 return cursor.fetchone()
 
     def get_analysis_context(self, call_id: int):
@@ -208,18 +259,35 @@ class CallRepository:
                 )
                 return cursor.fetchone()
 
-    def get_transcription_download_data(self, call_id: int):
+    def get_transcription_download_data(
+        self,
+        call_id: int,
+        user_id: int | None = None,
+    ):
         with get_connection() as conn:
             with conn.cursor() as cursor:
-                cursor.execute(
-                    """
-                    SELECT prospect_name, setter, company, call_datetime,
-                           audio_duration_seconds, transcription, ai_json
-                    FROM calls
-                    WHERE id = %s;
-                    """,
-                    (call_id,),
-                )
+                if user_id is None:
+                    cursor.execute(
+                        """
+                        SELECT prospect_name, setter, company, call_datetime,
+                               audio_duration_seconds, transcription, ai_json
+                        FROM calls
+                        WHERE id = %s;
+                        """,
+                        (call_id,),
+                    )
+                else:
+                    cursor.execute(
+                        """
+                        SELECT prospect_name, setter, company, call_datetime,
+                               audio_duration_seconds, transcription, ai_json
+                        FROM calls
+                        WHERE id = %s
+                          AND user_id = %s;
+                        """,
+                        (call_id, user_id),
+                    )
+
                 return cursor.fetchone()
 
     def change_status(self, call_id: int, status: str):
@@ -242,9 +310,15 @@ class CallRepository:
         offset: int = 0,
         search: str | None = None,
         filter_name: str = "all",
+        user_id: int | None = None,
     ):
         conditions = []
         parameters: list[object] = []
+
+
+        if user_id is not None:
+            conditions.append("user_id = %s")
+            parameters.append(user_id)
 
         if search and search.strip():
             pattern = f"%{search.strip()}%"
@@ -320,3 +394,45 @@ class CallRepository:
                     (pattern, pattern, pattern, pattern, limit),
                 )
                 return cursor.fetchall()
+
+    def get_stats(self, user_id: int | None = None):
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                where_clause = ""
+                parameters = []
+
+                if user_id is not None:
+                    where_clause = "WHERE user_id = %s"
+                    parameters.append(user_id)
+
+                cursor.execute(
+                    f"""
+                    SELECT
+                        COUNT(*) AS total,
+
+                        COUNT(*) FILTER (
+                            WHERE status = 'analyzed'
+                            AND COALESCE(ai_diagnosis, '') NOT ILIKE '%%información insuficiente%%'
+                            AND COALESCE(ai_diagnosis, '') NOT ILIKE '%%informacion insuficiente%%'
+                        ) AS evaluated,
+
+                        COUNT(*) FILTER (
+                            WHERE ai_diagnosis ILIKE '%%información insuficiente%%'
+                               OR ai_diagnosis ILIKE '%%informacion insuficiente%%'
+                        ) AS insufficient,
+
+                        COUNT(*) FILTER (
+                            WHERE status = 'analysis_failed'
+                        ) AS failed,
+
+                        AVG(ai_score) FILTER (
+                            WHERE ai_score IS NOT NULL
+                        ) AS average_score
+
+                    FROM calls
+                    {where_clause};
+                    """,
+                    parameters,
+                )
+
+                return cursor.fetchone()

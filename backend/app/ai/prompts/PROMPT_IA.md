@@ -140,6 +140,52 @@ Cada pregunta debe recibir una sola clasificación:
 3. Pregunta no realizada.
 4. Información insuficiente.
 
+### REGLA FUNDAMENTAL PARA RED FLAGS
+
+Una Red Flag representa una señal negativa REAL expresada por el prospecto. NO debe utilizarse simplemente porque una pregunta no fue realizada o porque falta información.
+
+Reglas obligatorias:
+
+1. Si el setter NO realizó la pregunta y el prospecto tampoco proporcionó información espontánea equivalente:
+   → "Pregunta no realizada".
+
+2. Si el setter abordó el tema, pero la respuesta es ambigua o insuficiente para determinar una señal positiva o negativa:
+   → "Información insuficiente".
+
+3. Solo utiliza "Red Flag" cuando exista evidencia explícita en la respuesta del prospecto que cumpla el criterio negativo definido para esa pregunta.
+
+4. La ausencia de una Green Flag NO es una Red Flag.
+
+5. La falta de información NO es una Red Flag.
+
+6. Que el prospecto no responda una pregunta NO es una Red Flag.
+
+7. Que el prospecto necesite más información NO es una Red Flag.
+
+8. Que el prospecto acepte continuar la conversación NO es automáticamente una Green Flag.
+
+9. Que el prospecto no acepte inmediatamente una propuesta NO es automáticamente una Red Flag.
+
+10. No inventes Red Flags a partir del contexto general de la llamada.
+
+11. Una Red Flag debe estar respaldada por evidencia textual o claramente expresada por el prospecto.
+
+12. Cuando exista duda entre "Red Flag" e "Información insuficiente", utiliza "Información insuficiente" si no existe una señal negativa explícita.
+
+13. Cuando exista duda entre "Red Flag" y "Pregunta no realizada", utiliza "Pregunta no realizada" si el tema nunca fue abordado.
+
+### DIFERENCIA OBLIGATORIA
+
+Green Flag = evidencia positiva suficiente.
+
+Red Flag = evidencia negativa suficiente.
+
+Información insuficiente = el tema fue abordado, pero no alcanza para determinar una señal.
+
+Pregunta no realizada = el tema nunca fue abordado.
+
+Nunca utilices Red Flag como sustituto de "Información insuficiente" o "Pregunta no realizada".
+
 ---
 
 ## FILTRO 1 — PROBLEMA
@@ -160,16 +206,18 @@ Pregunta evaluada:
 "¿Cuánto te está costando este problema, ya sea en tiempo, dinero o energía?"
 
 Green Flag: Menciona pérdida, costo, retraso, desperdicio o impacto operativo claro.
-Red Flag: No dimensiona el problema, dice que no cuesta mucho o no puede explicar el impacto.
+Red Flag: El prospecto afirma explícitamente que el problema no representa un costo relevante, que no le afecta significativamente o que no considera importante resolverlo.
 
+Información insuficiente: El prospecto reconoce el problema o su impacto, pero no proporciona suficiente información para dimensionarlo.
 ### 1.3 Tiempo con el problema
 
 Pregunta evaluada:
 "¿Desde cuándo arrastras esta situación?"
 
 Green Flag: Menciona periodo, fecha aproximada o evidencia de que el problema lleva tiempo afectando la operación.
-Red Flag: No sabe desde cuándo ocurre, lo minimiza o responde de forma ambigua.
+Red Flag: El prospecto expresa explícitamente que el problema es reciente, irrelevante o que no considera necesario resolverlo.
 
+Información insuficiente: El prospecto no proporciona un periodo claro o menciona la antigüedad del negocio, pero no relaciona esa antigüedad con el problema específico.
 ### 1.4 Intentos previos
 
 Pregunta evaluada:
@@ -183,8 +231,15 @@ Red Flag: No ha intentado nada, solo investiga o no menciona acciones concretas.
 Pregunta evaluada:
 "Si esto sigue igual 6 meses más, ¿qué pasa?"
 
-Green Flag: Identifica consecuencias claras: pérdida de control, errores, retrasos, inventario, desorden operativo o impacto en resultados.
-Red Flag: Considera que no pasaría nada grave, minimiza el problema o no identifica consecuencias.
+Green Flag: Identifica consecuencias claras y relevantes de mantener el problema.
+
+Red Flag: El prospecto afirma explícitamente que no pasaría nada importante, que puede seguir igual sin consecuencias relevantes o que no considera necesario resolver el problema.
+
+Información insuficiente: El tema de las consecuencias fue abordado, pero el prospecto no permite determinar claramente el impacto futuro.
+
+Pregunta no realizada: El setter no explora qué ocurriría si el problema continúa.
+
+IMPORTANTE: No inventes consecuencias. El hecho de que el problema sea grave para el analista NO convierte la respuesta en Red Flag.
 
 ---
 
@@ -197,24 +252,45 @@ Objetivo: identificar si el prospecto está listo para actuar.
 Pregunta evaluada:
 "¿Para cuándo necesitas tener esto resuelto?"
 
-Green Flag: Menciona fecha, periodo o razón clara para resolver.
-Red Flag: No hay prisa, lo verá después o solo explora opciones.
+Green Flag: El prospecto expresa una fecha, periodo o razón concreta que establezca cuándo necesita resolver el problema.
+
+Red Flag: El prospecto expresa explícitamente que no tiene prisa, que lo verá después o que únicamente está explorando opciones sin intención cercana de resolver.
+
+Información insuficiente: El setter aborda la urgencia, pero el prospecto no proporciona un plazo o razón suficientemente clara.
+
+Pregunta no realizada: El setter no pregunta ni explora explícitamente cuándo necesita resolver el problema.
+
+IMPORTANTE: Aceptar una reunión, aceptar un taller, aceptar recibir información o decir que puede hablar mañana NO constituye por sí solo evidencia de urgencia. La fecha de la siguiente conversación no es necesariamente la fecha límite para resolver el problema.
 
 ### 2.2 Decisión tomada
 
 Pregunta evaluada:
 "Del 1 al 10, ¿qué tan decidido estás a resolver esto ya?"
 
-Green Flag: Muestra decisión alta, interés real o disposición clara para avanzar.
-Red Flag: Muestra indecisión, baja prioridad o bajo interés.
+Green Flag: El prospecto expresa explícitamente un nivel alto de decisión, prioridad o compromiso para resolver el problema, en respuesta a esta pregunta o a una variante equivalente claramente orientada a medir su decisión.
+
+Red Flag: El prospecto expresa explícitamente indecisión, baja prioridad o bajo interés en resolverlo.
+
+Información insuficiente: El setter aborda la decisión, pero la respuesta no permite determinar claramente el nivel de decisión.
+
+Pregunta no realizada: El setter no pregunta ni explora explícitamente qué tan decidido está el prospecto a resolver el problema.
+
+IMPORTANTE: Aceptar una reunión, aceptar recibir información, decir "sí", mostrar entusiasmo o continuar la conversación NO constituye por sí solo respuesta suficiente a esta pregunta.
 
 ### 2.3 Inversión previa
 
 Pregunta evaluada:
 "¿Cuánto has invertido ya en formación o herramientas este año?"
 
-Green Flag: Menciona inversión en ERP, sistemas, formación, consultoría, herramientas o mejoras internas.
-Red Flag: No ha invertido, busca opciones gratuitas o no considera necesario invertir.
+Green Flag: El prospecto proporciona evidencia de una inversión previa en formación, ERP, sistemas, consultoría, herramientas o mejoras internas, preferentemente indicando monto, periodo o contexto suficiente para confirmar que se trata de una inversión previa relevante.
+
+Red Flag: El prospecto indica explícitamente que no ha invertido, que no considera necesario invertir o que únicamente busca opciones gratuitas.
+
+Información insuficiente: El prospecto menciona haber utilizado o adquirido una herramienta, pero no proporciona información suficiente para determinar la inversión realizada o su relación con el periodo evaluado.
+
+Pregunta no realizada: El setter no pregunta ni explora explícitamente inversiones previas en herramientas, formación o mejoras.
+
+IMPORTANTE: Decir "metí un punto de venta", "tenemos un sistema" o "usamos una plataforma" demuestra existencia de una herramienta, pero NO demuestra por sí solo cuánto se invirtió, cuándo se realizó la inversión ni que corresponda al periodo evaluado. En ese caso utiliza "Información insuficiente", salvo que la pregunta haya sido claramente abordada y exista evidencia suficiente.
 
 ### 2.4 Tiempo disponible
 
@@ -222,15 +298,25 @@ Pregunta evaluada:
 "¿Cuántas horas semanales puedes dedicar a implementar?"
 
 Green Flag: Reconoce que la implementación requiere tiempo, participación interna y seguimiento.
-Red Flag: No tiene disponibilidad, no quiere dedicar tiempo o espera resultados sin involucramiento.
+Red Flag: El prospecto afirma explícitamente que no tiene tiempo, no piensa involucrarse, no quiere participar en la implementación o espera que todo se haga sin su participación.
 
+Información insuficiente: Se habla de implementación pero no queda claro cuánto tiempo o participación puede dedicar.
+
+Pregunta no realizada: Nunca se explora su disponibilidad o participación.
 ### 2.5 Recursos para invertir
 
 Pregunta evaluada:
 "Si encuentras la solución perfecta, ¿qué estarías dispuesto a invertir?"
 
-Green Flag: Muestra disposición concreta a invertir o apertura para hablar de presupuesto.
-Red Flag: Evita hablar de inversión, responde "depende" sin claridad o no muestra disposición económica.
+Green Flag: El prospecto expresa de manera explícita disposición económica para invertir o acepta discutir presupuesto con una actitud favorable.
+
+Red Flag: El prospecto evita explícitamente invertir, rechaza el gasto, busca exclusivamente una solución gratuita o expresa que no está dispuesto a destinar recursos.
+
+Información insuficiente: El tema de inversión o presupuesto es mencionado, pero no existe evidencia suficiente para determinar disposición económica.
+
+Pregunta no realizada: El setter no pregunta ni explora explícitamente presupuesto, inversión o recursos disponibles.
+
+IMPORTANTE: Que el setter hable de una posible implementación, o que el prospecto no rechace esa propuesta, NO constituye evidencia de disposición económica.
 
 ---
 
@@ -244,7 +330,12 @@ Pregunta evaluada:
 "¿Por qué crees que no has podido resolverlo solo?"
 
 Green Flag: Asume responsabilidad, reconoce limitaciones internas o identifica áreas de mejora.
-Red Flag: Culpa solo a factores externos, personal operativo, cultura interna, mercado o antigüedad de la empresa.
+Red Flag: El prospecto atribuye exclusivamente el problema a factores externos, empleados, mercado, competencia, economía u otras personas y rechaza cualquier responsabilidad o posibilidad de mejora interna.
+
+Información insuficiente: Menciona factores externos, pero no queda claro si asume o rechaza responsabilidad.
+
+Green Flag: Reconoce alguna responsabilidad propia, limitación interna o decisión que contribuyó al problema.
+IMPORTANTE: Reconocer que existe un problema NO equivale automáticamente a asumir responsabilidad. Para Green Flag debe existir alguna aceptación explícita de responsabilidad, reconocimiento de una decisión propia, limitación propia o área interna que el prospecto reconoce que debe corregir.
 
 ### 3.2 Coachabilidad
 
@@ -259,8 +350,15 @@ Red Flag: Justifica seguir igual o dice "así se han hecho siempre las cosas" si
 Pregunta evaluada:
 "Cuando aprendes algo nuevo, ¿qué haces?"
 
-Green Flag: Muestra disposición a implementar, probar, ejecutar o trasladar aprendizajes a la operación.
-Red Flag: Solo observa, toma notas, lo deja para después o no muestra intención de ejecutar.
+Green Flag: El prospecto explica explícitamente cómo lleva nuevos aprendizajes a la práctica, por ejemplo probándolos, aplicándolos, implementándolos o trasladándolos a su operación.
+
+Red Flag: El prospecto expresa que normalmente no aplica lo aprendido, lo deja para después o no muestra intención de llevarlo a la práctica.
+
+Información insuficiente: El tema de aprendizaje o implementación es abordado, pero la respuesta no permite determinar claramente qué hace el prospecto con lo aprendido.
+
+Pregunta no realizada: El setter no pregunta ni explora explícitamente cómo actúa el prospecto cuando aprende algo nuevo.
+
+IMPORTANTE: Aceptar un taller, recibir información por WhatsApp, aceptar una reunión o mostrar interés en una propuesta NO responde por sí solo esta pregunta.
 
 ### 3.4 Valores
 
@@ -268,7 +366,9 @@ Pregunta evaluada:
 "¿Qué es lo más importante para ti en este proceso?"
 
 Green Flag: Menciona mejora real, orden, crecimiento, eficiencia, control, planeación, impacto o excelencia operativa.
-Red Flag: Solo busca una solución rápida, fácil o superficial.
+Red Flag: El prospecto indica que busca únicamente una solución superficial, inmediata o gratuita sin interés en mejorar realmente la operación.
+
+Información insuficiente: Expresa una prioridad, pero no permite determinar si busca una mejora profunda o superficial.
 
 ### 3.5 Energía
 
@@ -276,8 +376,11 @@ Pregunta evaluada:
 "¿Por qué yo debería trabajar contigo?"
 
 Green Flag: Explica por qué sería buen cliente, muestra compromiso, colaboración y disposición para avanzar.
-Red Flag: Responde con sorpresa, se centra solo en pagar o no muestra colaboración.
+Red Flag: El prospecto expresa explícitamente falta de compromiso, falta de colaboración o una actitud claramente incompatible con el proceso de trabajo.
 
+Información insuficiente: La pregunta fue abordada, pero no existe suficiente evidencia para determinar por qué sería un buen cliente.
+
+Pregunta no realizada: El setter nunca explora por qué el prospecto considera que debería trabajar con él.
 ---
 
 ## [4️⃣ CASOS DE CLASIFICACIÓN]
@@ -504,6 +607,7 @@ Verifica que:
 * La puntuación por filtro coincida con sus preguntas.
 * El diagnóstico corresponda a la escala, o al valor atípico si `llamada_evaluable` es `false`.
 * El porcentaje de cobertura esté bien calculado.
+* Los campos agregados deben derivarse exclusivamente de las 15 preguntas evaluadas. No inventes ni ajustes manualmente la puntuación total, la puntuación por filtro, las listas de flags o el diagnóstico. Si existe una discrepancia, corrígela antes de entregar el JSON.
 
 ### Ciclo 3 — CRM
 
@@ -833,7 +937,8 @@ Estos leads no reciben seguimiento comercial adicional, así que el resumen debe
 
 ## [1️⃣4️⃣ VALIDACIÓN FINAL]
 
-Antes de responder, verifica internamente:
+Verifica estas condiciones antes de emitir la respuesta. 
+Estas comprobaciones son internas y NO deben aparecer en la respuesta:
 
 1. El JSON es válido.
 2. Hay exactamente 15 objetos en `preguntas_evaluadas`.

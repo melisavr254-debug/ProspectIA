@@ -1,25 +1,69 @@
+import re
 from datetime import datetime
 from typing import Optional
-from pydantic import BaseModel, Field, field_validator
+
+from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
+
+from app.utils.input_validation import (
+    validate_company_name,
+    validate_optional_free_text,
+    validate_person_name,
+    validate_phone_number,
+)
 
 
 class CallCreate(BaseModel):
-    prospect_name: str = Field(..., min_length=1, max_length=150)
-    phone: str = Field(..., min_length=1, max_length=30)
-    company: Optional[str] = Field(default=None, max_length=150)
-    setter: str = Field(..., min_length=1, max_length=100)
+    model_config = ConfigDict(extra="forbid")
+
+    prospect_name: StrictStr = Field(..., min_length=1, max_length=150)
+    phone: StrictStr = Field(..., min_length=1, max_length=30)
+    company: Optional[StrictStr] = Field(default=None, max_length=150)
     call_datetime: Optional[datetime] = None
-    initial_notes: Optional[str] = Field(default=None, max_length=5000)
+    initial_notes: Optional[StrictStr] = Field(default=None, max_length=5000)
 
-    @field_validator("prospect_name", "phone", "setter")
+    @field_validator("prospect_name")
     @classmethod
-    def required_text_must_not_be_blank(cls, value: str) -> str:
-        value = value.strip()
-        if not value:
-            raise ValueError("Este campo no puede estar vacío")
+    def validate_prospect_name(cls, value: str) -> str:
+        return validate_person_name(value, "El nombre del prospecto")
+
+    @field_validator("phone")
+    @classmethod
+    def validate_phone(cls, value: str) -> str:
+        return validate_phone_number(value)
+
+    @field_validator("company", mode="before")
+    @classmethod
+    def validate_company(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+
+        if isinstance(value, str) and not value.strip():
+            return None
+
+        return validate_company_name(value)
+
+    @field_validator("initial_notes", mode="before")
+    @classmethod
+    def validate_initial_notes(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+
+        if isinstance(value, str) and not value.strip():
+            return None
+
+        return validate_optional_free_text(
+            value,
+            "Las observaciones iniciales",
+        )
+
+    @field_validator("call_datetime", mode="before")
+    @classmethod
+    def validate_call_datetime_format(cls, value: str | datetime | None) -> str | datetime | None:
+        if value is None or isinstance(value, datetime):
+            return value
+        if not isinstance(value, str) or not re.fullmatch(
+            r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:\d{2})?",
+            value,
+        ):
+            raise ValueError("La fecha y hora debe usar un formato ISO 8601 válido")
         return value
-
-    @field_validator("company", "initial_notes")
-    @classmethod
-    def optional_text_is_trimmed(cls, value: Optional[str]) -> Optional[str]:
-        return value.strip() if value else None

@@ -1,48 +1,45 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import Sidebar from "./components/Sidebar";
+import Panel from "./components/Panel";
 import WorkflowPanel from "./components/WorkflowPanel";
 import CallRegister from "./components/CallRegister";
 import AudioRecorder from "./components/AudioRecorder";
+import ProtectedAudioPlayer from "./components/ProtectedAudioPlayer";
 import CallHistory from "./components/CallHistory";
 import ExpandableListCard from "./components/ExpandableListCard";
 import Login from "./components/Login";
+import AccountSettings from "./components/AccountSettings";import AdminUsers from "./components/AdminUsers";
 import { API_URL } from "./config/api";
-import {getToken,isAuthenticated,logout,} from "./utils/auth";
+import {getToken,isAuthenticated,logout,getUsername,getRole,} from "./utils/auth";
 import {classificationClass,createSafeFilename,getAnalysisViewModel,getItemText,} 
 from "./utils/analysis";
 import "./App.css";
 
-const STEP_LABELS = {
-  register: "Registro",
-  record: "Grabación",
-  process: "Procesamiento",
-  summary: "Resumen",
-};
+const getViewFromPath = (pathname) => {
+  switch (pathname) {
+    case "/":
+    case "/panel":
+      return "panel";
 
-const STEP_NUMBERS = {
-  register: 1,
-  record: 2,
-  process: 3,
-  summary: 4,
-};
+    case "/new-call":
+      return "new-call";
 
-const PAGE_CONTENT = {
-  panel: {
-    title: "Panel",
-    description: "Consulta el estado general de tus llamadas y accede rápido a las acciones principales.",
-  },
-  "new-call": {
-    title: "Nueva llamada",
-    description: "Registra los datos iniciales para comenzar la grabación y análisis.",
-  },
-  history: {
-    title: "Historial",
-    description: "Revisa las llamadas anteriores y los resultados generados por la IA.",
-  },
-  settings: {
-    title: "Configuración",
-    description: "Ajusta los proveedores y preferencias del flujo de ProspectIA.",
-  },
+    case "/history":
+      return "history";
+
+    case "/settings":
+      return "settings";
+
+    case "/admin-users":
+      return "admin-users";
+
+    default:
+      if (pathname.startsWith("/history/")) {
+        return "history";
+      }
+
+      return "panel";
+  }
 };
 
 const initialAppState = {
@@ -55,7 +52,7 @@ const initialAppState = {
   showCRMDetails: false,
   expandedSections: {},
   currentStep: "register",
-  activeView: "panel",
+  activeView: getViewFromPath(window.location.pathname),
   isProcessing: false,
 };
 
@@ -119,8 +116,21 @@ function appReducer(state, action) {
   return { ...state, [action.type]: action.value };
 }
 
+const getCallIdFromPath = (pathname) => {
+  const match = pathname.match(/^\/history\/(\d+)$/);
+  return match ? Number(match[1]) : null;
+};
+
 function App() {
-  const [state, dispatch] = useReducer(appReducer, initialAppState);
+
+  const [state, dispatch] = useReducer(
+  appReducer,
+      {
+        ...initialAppState,
+        activeView: getViewFromPath(window.location.pathname),
+      }
+    );
+
   const {
     currentCall,
     analysisResult,
@@ -134,10 +144,45 @@ function App() {
     activeView,
     isProcessing,
   } = state;
-  
+
+
+const viewPaths = {
+  panel: "/",
+  "new-call": "/new-call",
+  history: "/history",
+  settings: "/settings",
+  "admin-users": "/admin-users",
+};
+
+const navigateTo = (view, { replace = false } = {}) => {
+  const path = viewPaths[view] || "/";
+
+  if (window.location.pathname !== path) {
+    if (replace) {
+      window.history.replaceState({}, "", path);
+    } else {
+      window.history.pushState({}, "", path);
+    }
+  }
+
+  dispatch({
+    type: "activeView",
+    value: view,
+  });
+};
+
 const [authenticated, setAuthenticated] = useState(
   isAuthenticated()
 );
+
+const username = getUsername();
+const role = getRole();
+const isAdmin = role === "admin";
+
+  const [showUserMenu, setShowUserMenu] = useState(false);
+  const [isRetryingAnalysis, setIsRetryingAnalysis] = useState(false);
+
+const userMenuRef = useRef(null);
 
 const handleLogout = () => {
   logout();
@@ -145,16 +190,57 @@ const handleLogout = () => {
   window.location.reload();
 };
 
+useEffect(() => {
+  const handleClickOutside = (event) => {
+    if (
+      userMenuRef.current &&
+      !userMenuRef.current.contains(event.target)
+    ) {
+      setShowUserMenu(false);
+    }
+  };
 
-  const analysisResultRef = useRef(null);
-  const stepNumber = STEP_NUMBERS[currentStep];
+  document.addEventListener(
+    "mousedown",
+    handleClickOutside
+  );
 
+  return () => {
+    document.removeEventListener(
+      "mousedown",
+      handleClickOutside
+    );
+  };
+}, []);
+
+useEffect(() => {
+  const handlePopState = () => {
+    const view = getViewFromPath(window.location.pathname);
+
+    dispatch({
+      type: "activeView",
+      value: view,
+    });
+  };
+
+  window.addEventListener("popstate", handlePopState);
+
+  return () => {
+    window.removeEventListener("popstate", handlePopState);
+  };
+}, []);
+
+const analysisResultRef = useRef(null);
 const handleNewCall = () => {
   if (isProcessing) {
     return;
   }
 
   dispatch({ type: "resetCall", view: "new-call" });
+
+  if (window.location.pathname !== "/new-call") {
+    window.history.pushState({}, "", "/new-call");
+  }
 };
 
   const handleToggleSidebar = () => {
@@ -234,6 +320,51 @@ const handleNewCall = () => {
     }, 2500);
   };
 
+  const handleRetryAnalysis = async () => {
+    if (!currentCall?.id || isRetryingAnalysis) {
+      return;
+    }
+
+    setIsRetryingAnalysis(true);
+    dispatch({ type: "copyStatus", value: "Reintentando el análisis…" });
+
+    try {
+      const response = await fetch(`${API_URL}/api/calls/${currentCall.id}/analysis`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${getToken()}`,
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error("No se pudo reintentar el análisis.");
+      }
+
+      const summary = await response.json();
+      dispatch({
+        type: "analysisReady",
+        result: {
+          ...analysisResult,
+          summary,
+          transcription_download_url: `/api/calls/${currentCall.id}/transcription/download`,
+        },
+      });
+      dispatch({
+        type: "copyStatus",
+        value: summary.status === "analyzed"
+          ? "Análisis actualizado correctamente."
+          : summary.message,
+      });
+    } catch (error) {
+      dispatch({
+        type: "copyStatus",
+        value: error?.message || "No se pudo reintentar el análisis.",
+      });
+    } finally {
+      setIsRetryingAnalysis(false);
+    }
+  };
+
   const handleCallCreated = (call) => {
     dispatch({ type: "callCreated", call });
   };
@@ -250,7 +381,13 @@ const handleSelectCall = async (callId) => {
       throw new Error("No se pudo cargar la llamada.");
     }
 
-    const callDetail = await response.json();
+const callDetail = await response.json();
+
+window.history.pushState(
+  {},
+  "",
+  `/history/${callId}`
+);
 
     dispatch({
       type: "historyCallSelected",
@@ -274,7 +411,15 @@ const handleSelectCall = async (callId) => {
   }
 };
 
-  const pageContent = PAGE_CONTENT[activeView];
+useEffect(() => {
+  const callId = getCallIdFromPath(window.location.pathname);
+
+  if (!callId) {
+    return;
+  }
+
+  void handleSelectCall(callId);
+}, []);
 
   const handleProcessingStarted = () => {
     dispatch({ type: "processingStarted" });
@@ -287,17 +432,11 @@ const handleSelectCall = async (callId) => {
 
 
   // Fetch global total of calls on app start so UI can show it immediately
- 
-
-  const handleFinishCall = () => {
-    dispatch({ type: "resetCall", view: "panel" });
-  };
 
   const {
     diagnosisInfo,
     isEvaluable,
     scoreTotal,
-    diagnosisLabel,
     summaryGeneralText,
     crmSummaryText,
     nextActionText,
@@ -345,16 +484,55 @@ const handleSelectCall = async (callId) => {
         onNavigate={(view) => {
           if (view === "new-call") {
             dispatch({ type: "resetCall", view: "new-call" });
+
+            if (window.location.pathname !== "/new-call") {
+              window.history.pushState({}, "", "/new-call");
+            }
           } else {
-            dispatch({ type: "activeView", value: view });
+            navigateTo(view);
           }
+
           dispatch({ type: "sidebarOpen", value: false });
         }}
         onClose={() => dispatch({ type: "sidebarOpen", value: false })}
         onToggleCollapse={handleToggleSidebar}
-        onLogout={handleLogout}
 
       />
+
+      <header className="global-topbar">
+
+        <h2>ProspectIA</h2>
+
+      <div className="topbar-user"
+       ref={userMenuRef}
+      >
+        <button
+          className="user-menu-button"
+          onClick={() => setShowUserMenu(!showUserMenu)}
+        >
+          {username} ▼
+        </button>
+
+        {showUserMenu && (
+          <div className="user-dropdown">
+            <button
+              onClick={() =>
+                dispatch({
+                  type: "activeView",
+                  value: "settings",
+                })
+              }
+            >
+              Configuración
+            </button>
+
+            <button onClick={handleLogout}>
+              Cerrar sesión
+            </button>
+          </div>
+        )}
+      </div>
+      </header>
 
       <main className={`main-area ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
         <button
@@ -366,56 +544,19 @@ const handleSelectCall = async (callId) => {
           ☰
         </button>
 
-        <header className="app-topbar">
-          <div>
-            <h2>ProspectIA</h2>
-          </div>
-
-          <div className="topbar-user">
-            Setter
-          </div>
-        </header>
-
-        <section
-          className={`page-grid ${
+        <div className="page-content">
+          <section
+            className={`page-grid ${
             activeView !== "new-call" ? "single-column" : ""
           }`}
         >
           <div className="main-column">
             {activeView === "panel" && (
-              <section className="content-card page-empty-state">
-                <div className="card-title-row">
-                  <div>
-                    <h2>Panel de operaciones</h2>
-                    <p>Gestiona el flujo de tus llamadas desde una vista centralizada.</p>
-                  </div>
-                  <button type="button" className="btn-primary" onClick={handleNewCall}>
-                    + Nueva llamada
-                  </button>
-                </div>
-
-                <div className="page-empty-grid">
-                  <div className="page-empty-card">
-                    <span className="page-pill">Estado actual</span>
-                    <h3>{currentCall ? "Llamada en progreso" : "Sin llamada activa"}</h3>
-                    <p>
-                      {currentCall
-                        ? `Prospecto: ${currentCall.prospect_name}`
-                        : "Crea una nueva llamada para comenzar el flujo."}
-                    </p>
-                  </div>
-
-                  <div className="page-empty-card">
-                    <span className="page-pill">Próximo paso</span>
-                    <h3>{currentCall ? "Grabación y análisis" : "Registro inicial"}</h3>
-                    <p>
-                      {currentCall
-                        ? "Continúa con la grabación y revisa el resumen generado por la IA."
-                        : "Completa los datos del prospecto para iniciar la llamada."}
-                    </p>
-                  </div>
-                </div>
-              </section>
+              <Panel
+                onNewCall={handleNewCall}
+                onHistory={() => navigateTo("history")}
+                onSettings={() => navigateTo("settings")}
+              />
             )}
 
 
@@ -424,19 +565,15 @@ const handleSelectCall = async (callId) => {
             )}
 
             {activeView === "settings" && (
-              <section className="content-card page-empty-state">
-                <div className="card-title-row">
-                  <div>
-                    <h2>Configuración</h2>
-                    <p>Gestiona los ajustes del sistema desde este módulo.</p>
-                  </div>
-                </div>
-                <div className="page-empty-card">
-                  <span className="page-pill">En desarrollo</span>
-                  <h3>Configuraciones próximas</h3>
-                  <p>Esta vista se mantiene aislada para no afectar la lógica de llamadas ni la IA.</p>
-                </div>
-              </section>
+              <AccountSettings
+                onManageUsers={() => navigateTo("admin-users")}
+              />
+            )}
+
+            {activeView === "admin-users" && isAdmin && (
+              <AdminUsers
+                onBack={() => navigateTo("settings")}
+              />
             )}
 
             {activeView === "new-call" && !currentCall && (
@@ -450,7 +587,13 @@ const handleSelectCall = async (callId) => {
                   <button
                     type="button"
                     className="back-to-history-btn"
-                    onClick={() => dispatch({ type: "resetCall", view: "history" })}
+                    onClick={() => {
+                      dispatch({
+                        type: "resetCall",
+                        view: "history",
+                      });
+                      navigateTo("history");
+                    }}
                   >
                     Volver al historial
                   </button>
@@ -491,10 +634,10 @@ const handleSelectCall = async (callId) => {
                         </div>
                       </div>
 
-                      <audio
-                        controls
-                        src={`${API_URL}/api/calls/${currentCall.id}/audio/stream`}
-                        aria-label="Audio grabado"
+                      <ProtectedAudioPlayer
+                        streamUrl={`/api/calls/${currentCall.id}/audio/stream`}
+                        downloadUrl={`/api/calls/${currentCall.id}/audio/download`}
+                        filename={currentCall.audio_filename}
                       />
                     </div>
                   </section>
@@ -564,171 +707,298 @@ const handleSelectCall = async (callId) => {
                         <p>
                           <strong>Mensaje:</strong> {analysisResult.summary.message}
                         </p>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={handleRetryAnalysis}
+                          disabled={isRetryingAnalysis}
+                        >
+                          {isRetryingAnalysis ? "Reintentando…" : "Reintentar análisis"}
+                        </button>
                       </div>
                     ) : (
                       <div className="summary-dashboard">
                         {!isEvaluable ? (
-                            <div className="non-evaluable-result">
-                              <div className="non-evaluable-icon" aria-hidden="true">
-                                ⚠
-                              </div>
-
-                              <span className="non-evaluable-badge">
-                                Llamada no evaluable
-                              </span>
-
-                              <h2>No fue posible evaluar al prospecto</h2>
-
-                              <p className="non-evaluable-description">
-                                La información disponible en la transcripción no es suficiente
-                                para generar una evaluación confiable.
-                              </p>
-
-                              <div className="non-evaluable-reason">
-                                <span>Motivo</span>
-                                <p>{motivoNoEvaluable}</p>
-                              </div>
+                          <div className="non-evaluable-result">
+                            <div className="non-evaluable-icon" aria-hidden="true">
+                              ⚠
                             </div>
-                          ) : (
+
+                            <span className="non-evaluable-badge">
+                              Llamada no evaluable
+                            </span>
+
+                            <h2>No fue posible evaluar al prospecto</h2>
+
+                            <p className="non-evaluable-description">
+                              La información disponible en la transcripción no es suficiente
+                              para generar una evaluación confiable.
+                            </p>
+
+                            <div className="non-evaluable-reason">
+                              <span>Motivo</span>
+                              <p>{motivoNoEvaluable}</p>
+                            </div>
+                          </div>
+                        ) : (
                           <>
-                            <div className="summary-overview">
-                              <div className="status-card status-true">
-                                <div className="overview-label">Diagnóstico</div>
-                                <div className="status-pill">{diagnosisLabel}</div>
-                              </div>
-                              <div className="score-card">
-                                <div className="overview-label">Puntuación</div>
-                                <div className="score-large">{scoreTotal} <small>/ 15</small></div>
-                                <div className="score-label">Green Flags identificadas</div>
-                              </div>
-                              {coveragePercent !== null && (
-                                <div className="coverage-card">
-                                  <div className="overview-label">Cobertura</div>
-                                  <div className="coverage-large">{coveragePercent}%</div>
-                                  {coverageMeta && <div className="coverage-meta">{coverageMeta}</div>}
-                                </div>
-                              )}
-                            </div>
+  <div className="summary-overview">
+    <div className="overview-score-card">
+      <div className="overview-label">Puntuación</div>
 
-                            <div className="analysis-interpretation">
-                              {diagnosisInfo.interpretacion || "Revisa las señales identificadas antes de registrar la llamada en el CRM."}
-                            </div>
+      <div className="score-large">
+        {scoreTotal} <small>/ 15</small>
+      </div>
 
-                            <div className="filter-cards">
-                              {filterScores.map(({ name, score, questions }) => {
-                                const isExpanded = Boolean(expandedSections[`filter-${name}`]);
-                                return (
-                                  <div className={`filter-card ${isExpanded ? "expanded" : ""}`} key={name}>
-                                    <button type="button" className="expandable-card-toggle" onClick={() => toggleSection(`filter-${name}`)} aria-expanded={isExpanded}>
-                                      <span>{name}</span><strong>{score}/5</strong><span aria-hidden="true">{isExpanded ? "⌃" : "⌄"}</span>
-                                    </button>
-                                    <div className="filter-card-line"><div className="filter-card-fill" style={{ width: `${score * 20}%` }} /></div>
-                                    {isExpanded && <div className="question-list">
-                                      {questions.map((question) => (
-                                        <article className="question-item" key={question.codigo_pregunta}>
-                                          <div className="question-item-heading"><strong>{question.codigo_pregunta}</strong><span className={`classification-dot ${classificationClass(question.clasificacion)}`} />{question.clasificacion || "Sin clasificación"}</div>
-                                          <p className="question-text">{question.pregunta}</p>
-                                          {question.evidencia && <p><b>Evidencia:</b> {question.evidencia}</p>}
-                                          {question.justificacion && <p><b>Justificación:</b> {question.justificacion}</p>}
-                                        </article>
-                                      ))}
-                                      {!questions.length && <p className="empty-detail">No hay preguntas evaluadas para este filtro.</p>}
-                                    </div>}
-                                  </div>
-                                );
-                              })}
-                            </div>
+      <div className="score-label">
+        Green Flags identificadas
+      </div>
+    </div>
 
-                            <ExpandableListCard
-                              title={`Green Flags (${greenFlags.length})`}
-                              subtitle="Señales positivas"
-                              items={greenFlags}
-                              icon=""
-                              sectionKey="greenFlags"
-                              expandedSections={expandedSections}
-                              toggleSection={toggleSection}
-                              getItemText={getItemText}
-                              getQuestionByCode={getQuestionByCode}
-                            />
+    {coveragePercent !== null && (
+      <div className="coverage-card">
+        <div className="overview-label">
+          Cobertura
+        </div>
 
-                            <ExpandableListCard
-                              title={`Red Flags (${redFlags.length})`}
-                              subtitle="Riesgos identificados"
-                              items={redFlags}
-                              icon=""
-                              sectionKey="red-flags"
-                              expandedSections={expandedSections}
-                              toggleSection={toggleSection}
-                              getItemText={getItemText}
-                              getQuestionByCode={getQuestionByCode}
-                              emptyMessage="No se identificaron Red Flags en esta llamada."
-                            />
+        <div className="coverage-large">
+          {coveragePercent}%
+        </div>
 
-                            {pendingQuestions.length > 0 && (
-                              <ExpandableListCard
-                                title={`Preguntas no realizadas (${pendingQuestions.length})`}
-                                subtitle="Aspectos que no se cubrieron durante la llamada"
-                                items={pendingQuestions}
-                                icon=""
-                                sectionKey="pending"
-                                expandedSections={expandedSections}
-                                toggleSection={toggleSection}
-                                getItemText={getItemText}
-                                getQuestionByCode={getQuestionByCode}
-                              />
-                            )}
+        {coverageMeta && (
+          <div className="coverage-meta">
+            {coverageMeta}
+          </div>
+        )}
+      </div>
+    )}
+  </div>
 
-                            {insufficientInfo.length > 0 && (
-                              <ExpandableListCard
-                                title={`Información insuficiente (${insufficientInfo.length})`}
-                                subtitle="Aspectos que requieren mayor exploración"
-                                items={insufficientInfo}
-                                icon=""
-                                sectionKey="insufficient"
-                                expandedSections={expandedSections}
-                                toggleSection={toggleSection}
-                                getItemText={getItemText}
-                                getQuestionByCode={getQuestionByCode}
-                              />
-                            )}
+  <div className="analysis-interpretation">
+    {diagnosisInfo.interpretacion ||
+      "Revisa las señales identificadas antes de registrar la llamada en el CRM."}
+  </div>
 
-                        {executiveSummaryText && (
-                          <div className="executive-summary-card">
-                            <div className="executive-summary-card-header">
-                              <span className="analysis-summary-label">{summaryLabelText}</span>
-                            </div>
-                            <div className="executive-summary-content">
-                              {executiveSummaryText}
-                            </div>
-                          </div>
+  <div className="filter-cards">
+    {filterScores.map(({ name, score, questions }) => {
+      const isExpanded = Boolean(
+        expandedSections[`filter-${name}`]
+      );
+
+      return (
+        <div
+          className={`filter-card ${
+            isExpanded ? "expanded" : ""
+          }`}
+          key={name}
+        >
+          <button
+            type="button"
+            className="expandable-card-toggle"
+            onClick={() =>
+              toggleSection(`filter-${name}`)
+            }
+            aria-expanded={isExpanded}
+          >
+            <span>{name}</span>
+            <strong>{score}/5</strong>
+            <span aria-hidden="true">
+              {isExpanded ? "⌃" : "⌄"}
+            </span>
+          </button>
+
+          <div className="filter-card-line">
+            <div
+              className="filter-card-fill"
+              style={{ width: `${score * 20}%` }}
+            />
+          </div>
+
+          {isExpanded && (
+            <div className="question-list">
+              {questions.map((question) => (
+                <article
+                  className="question-item"
+                  key={question.codigo_pregunta}
+                >
+                  <div className="question-item-heading">
+                    <strong>
+                      {question.codigo_pregunta}
+                    </strong>
+
+                    <span
+                      className={`classification-dot ${classificationClass(
+                        question.clasificacion
+                      )}`}
+                    />
+
+                    {question.clasificacion ||
+                      "Sin clasificación"}
+                  </div>
+
+                  <p className="question-text">
+                    {question.pregunta}
+                  </p>
+
+                  {question.evidencia && (
+                    <p>
+                      <b>Evidencia:</b>{" "}
+                      {question.evidencia}
+                    </p>
+                  )}
+
+                  {question.justificacion && (
+                    <p>
+                      <b>Justificación:</b>{" "}
+                      {question.justificacion}
+                    </p>
+                  )}
+                </article>
+              ))}
+
+              {!questions.length && (
+                <p className="empty-detail">
+                  No hay preguntas evaluadas para este filtro.
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      );
+    })}
+  </div>
+
+  <ExpandableListCard
+    title={`Green Flags (${greenFlags.length})`}
+    subtitle="Señales positivas"
+    items={greenFlags}
+    icon=""
+    sectionKey="greenFlags"
+    expandedSections={expandedSections}
+    toggleSection={toggleSection}
+    getItemText={getItemText}
+    getQuestionByCode={getQuestionByCode}
+  />
+
+  <ExpandableListCard
+    title={`Red Flags (${redFlags.length})`}
+    subtitle="Riesgos identificados"
+    items={redFlags}
+    icon=""
+    sectionKey="red-flags"
+    expandedSections={expandedSections}
+    toggleSection={toggleSection}
+    getItemText={getItemText}
+    getQuestionByCode={getQuestionByCode}
+    emptyMessage="No se identificaron Red Flags en esta llamada."
+  />
+
+  {pendingQuestions.length > 0 && (
+    <ExpandableListCard
+      title={`Preguntas no realizadas (${pendingQuestions.length})`}
+      subtitle="Aspectos que no se cubrieron durante la llamada"
+      items={pendingQuestions}
+      icon=""
+      sectionKey="pending"
+      expandedSections={expandedSections}
+      toggleSection={toggleSection}
+      getItemText={getItemText}
+      getQuestionByCode={getQuestionByCode}
+    />
+  )}
+
+  {insufficientInfo.length > 0 && (
+    <ExpandableListCard
+      title={`Información insuficiente (${insufficientInfo.length})`}
+      subtitle="Aspectos que requieren mayor exploración"
+      items={insufficientInfo}
+      icon=""
+      sectionKey="insufficient"
+      expandedSections={expandedSections}
+      toggleSection={toggleSection}
+      getItemText={getItemText}
+      getQuestionByCode={getQuestionByCode}
+    />
+  )}
+
+  {executiveSummaryText && (
+    <div className="executive-summary-card">
+      <div className="executive-summary-card-header">
+        <span className="analysis-summary-label">
+          {summaryLabelText}
+        </span>
+      </div>
+
+      <div className="executive-summary-content">
+        {executiveSummaryText}
+      </div>
+    </div>
+  )}
+
+  {nextActionText && (
+    <div className="next-step-card">
+      <div className="next-step-label">
+        Próximo paso
+      </div>
+
+      <p>{nextActionText}</p>
+    </div>
+  )}
+
+  {crmSummaryText && (
+    <div className="crm-accordion-card">
+      <button
+        type="button"
+        className="crm-accordion-toggle"
+        onClick={() =>
+          dispatch({ type: "toggleCRMDetails" })
+        }
+        aria-expanded={showCRMDetails}
+      >
+        {showCRMDetails
+          ? "Ocultar resumen completo para CRM"
+          : "Ver resumen completo para CRM"}
+      </button>
+
+      {showCRMDetails && (
+        <div className="crm-accordion-content">
+          <pre>{crmSummaryText}</pre>
+        </div>
+      )}
+    </div>
+  )}
+                          </>
                         )}
 
-                        {nextActionText && (
-                          <div className="next-step-card">
-                            <div className="next-step-label">Próximo paso</div>
-                            <p>{nextActionText}</p>
-                          </div>
-                        )}
-
-                        {crmSummaryText && (
-                          <div className="crm-accordion-card">
+                        {/* BOTONES: FUERA DEL IF DE isEvaluable */}
+                        {!isHistoryView && (
+                          <div className="completed-call-actions">
                             <button
                               type="button"
-                              className="crm-accordion-toggle"
-                              onClick={() => dispatch({ type: "toggleCRMDetails" })}
-                              aria-expanded={showCRMDetails}
+                              className="completed-call-primary"
+                              onClick={() =>
+                                dispatch({
+                                  type: "resetCall",
+                                  view: "new-call",
+                                })
+                              }
                             >
-                              {showCRMDetails ? "Ocultar resumen completo para CRM" : "Ver resumen completo para CRM"}
+                              Nueva llamada
                             </button>
-                            {showCRMDetails && (
-                              <div className="crm-accordion-content">
-                                <pre>{crmSummaryText}</pre>
-                              </div>
-                            )}
-                          </div>
-                        )}
 
-                          </>
+                            <button
+                              type="button"
+                              className="completed-call-secondary"
+                              onClick={() =>
+                                dispatch({
+                                  type: "resetCall",
+                                  view: "history",
+                                })
+                              }
+                            >
+                              Ver historial
+                            </button>
+                          </div>
                         )}
                       </div>
                     )}
@@ -746,12 +1016,14 @@ const handleSelectCall = async (callId) => {
               />
             </aside>
           )}
-        </section>
-        <footer className="app-footer">
-              ProspectIA © 2026 | Plataforma inteligente para el análisis de llamadas.
-            </footer>
-      </main>
-    </div>
+       </section>
+      </div>
+
+      <footer className="app-footer">
+        ProspectIA © 2026 | Plataforma inteligente para el análisis de llamadas.
+      </footer>
+    </main>
+  </div>
   );
 }
 

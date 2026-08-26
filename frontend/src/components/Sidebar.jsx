@@ -38,7 +38,7 @@ const SidebarIcon = ({ name }) => {
   }
 };
 
-export default function Sidebar({isOpen,collapsed,activeView,onNavigate,onClose,onToggleCollapse,onLogout,}) {
+export default function Sidebar({isOpen,collapsed,activeView,onNavigate,onClose,onToggleCollapse,}) {
 return (
     <>
       <button
@@ -51,13 +51,7 @@ return (
 
       <aside className={`sidebar ${isOpen ? "open" : ""} ${collapsed ? "collapsed" : ""}`}>
         <div className="sidebar-brand">
-          <div className="brand-icon">P</div>
-
-          <div>
-            <h2>ProspectIA</h2>
-            <p>Automatización de llamadas</p>
-          </div>
-        </div>
+                </div>
 
         <nav className="sidebar-nav">
           {navItems.map(({ key, icon, label }) => (
@@ -81,28 +75,20 @@ return (
         </nav>
 
         <div className="sidebar-footer">
-          <div className="footer-left">
-            <div className="setter-avatar">S</div>
-
-            <div>
-              <strong>Setter</strong>
-              <p>Perfil del setter</p>
-              <button
-              type="button"
-              className="logout-btn"
-              onClick={onLogout}
-            >
-              Cerrar sesión
-            </button>
-            </div>
-          </div>
-
           <button
             type="button"
             className="sidebar-collapse-btn"
             onClick={onToggleCollapse}
-            aria-label={collapsed ? "Expandir barra lateral" : "Colapsar barra lateral"}
-            title={collapsed ? "Expandir barra lateral" : "Colapsar barra lateral"}
+            aria-label={
+              collapsed
+                ? "Expandir barra lateral"
+                : "Colapsar barra lateral"
+            }
+            title={
+              collapsed
+                ? "Expandir barra lateral"
+                : "Colapsar barra lateral"
+            }
           >
             {collapsed ? "»" : "«"}
           </button>

@@ -56,9 +56,6 @@ class SummaryService:
 
         response = self.provider.analyze(prompt)
 
-        logger.warning(
-            "RESPUESTA DEL MODELO:\n%s",
-            response,
-        )
+        logger.info("Respuesta estructurada del modelo recibida (%s caracteres)", len(response))
 
         return self.validator.validate(response)

@@ -5,6 +5,8 @@ from app.config import ENABLE_DB_CHECK, get_cors_origins
 from app.database.connection import test_database_connection
 from app.routes.calls import router as calls_router
 from app.routes.auth import router as auth_router
+from app.routes.admin import router as admin_router
+from app.security.rate_limit import RateLimitMiddleware
 
 app = FastAPI(
     title="ProspectIA API",
@@ -20,8 +22,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Added after CORS so browser clients also receive CORS headers on a 429 response.
+app.add_middleware(RateLimitMiddleware)
+
 app.include_router(calls_router)
 app.include_router(auth_router)
+app.include_router(admin_router)
 
 @app.get("/")
 def root():

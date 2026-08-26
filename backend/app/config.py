@@ -42,6 +42,48 @@ JWT_EXPIRE_MINUTES = int(
 )
 
 
+def _positive_int_from_env(name: str, default: int) -> int:
+    value = os.getenv(name, str(default))
+    try:
+        parsed = int(value)
+    except ValueError as exc:
+        raise ValueError(f"{name} debe ser un entero positivo") from exc
+    if parsed < 1:
+        raise ValueError(f"{name} debe ser mayor que cero")
+    return parsed
+
+
+RATE_LIMIT_DEFAULT_REQUESTS = _positive_int_from_env(
+    "RATE_LIMIT_DEFAULT_REQUESTS",
+    120,
+)
+RATE_LIMIT_DEFAULT_WINDOW_SECONDS = _positive_int_from_env(
+    "RATE_LIMIT_DEFAULT_WINDOW_SECONDS",
+    60,
+)
+RATE_LIMIT_AUTH_REQUESTS = _positive_int_from_env("RATE_LIMIT_AUTH_REQUESTS", 5)
+RATE_LIMIT_AUTH_WINDOW_SECONDS = _positive_int_from_env(
+    "RATE_LIMIT_AUTH_WINDOW_SECONDS",
+    60,
+)
+RATE_LIMIT_AUDIO_REQUESTS = _positive_int_from_env("RATE_LIMIT_AUDIO_REQUESTS", 5)
+RATE_LIMIT_AUDIO_WINDOW_SECONDS = _positive_int_from_env(
+    "RATE_LIMIT_AUDIO_WINDOW_SECONDS",
+    600,
+)
+RATE_LIMIT_PUBLIC_REQUESTS = _positive_int_from_env("RATE_LIMIT_PUBLIC_REQUESTS", 30)
+RATE_LIMIT_PUBLIC_WINDOW_SECONDS = _positive_int_from_env(
+    "RATE_LIMIT_PUBLIC_WINDOW_SECONDS",
+    60,
+)
+RATE_LIMIT_MAX_BUCKETS = _positive_int_from_env("RATE_LIMIT_MAX_BUCKETS", 20000)
+TRUSTED_PROXY_IPS = frozenset(
+    ip.strip()
+    for ip in os.getenv("TRUSTED_PROXY_IPS", "").split(",")
+    if ip.strip()
+)
+
+
 def get_cors_origins() -> list[str]:
     origins = os.getenv(
         "CORS_ORIGINS",

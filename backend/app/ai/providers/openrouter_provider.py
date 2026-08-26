@@ -1,5 +1,6 @@
-from typing import Any
 import logging
+import json
+from typing import Any
 
 import httpx
 
@@ -24,6 +25,8 @@ class OpenRouterResponseError(RuntimeError):
 class OpenRouterProvider:
     """Sends one prompt to OpenRouter and returns the model response text."""
 
+    ANALYSIS_TOOL_NAME = "submit_call_analysis"
+
     def __init__(
         self,
         *,
@@ -40,17 +43,12 @@ class OpenRouterProvider:
         self._client = client
 
     def analyze(self, prompt: str) -> str:
-        """Return the content from a single OpenRouter chat completion."""
+        """Return a structured analysis from a single OpenRouter completion."""
         if not prompt or not prompt.strip():
             raise ValueError("El prompt no puede estar vacío")
 
         self._validate_settings()
-        # OpenRouter no soporta response_format: json_object
-        # Confiamos en que el prompt pida explícitamente JSON
-        payload = {
-            "model": self.model,
-            "messages": [{"role": "user", "content": prompt}],
-        }
+        payload = self._build_payload(prompt)
 
         if self._client:
             response = self._post(self._client, payload)
@@ -59,6 +57,196 @@ class OpenRouterProvider:
                 response = self._post(client, payload)
 
         return self._extract_content(response)
+
+    def _build_payload(self, prompt: str) -> dict[str, Any]:
+        """Build an OpenRouter request that requires structured tool arguments.
+
+        The configured Ling model supports function calling but not
+        ``response_format``.  A forced function call keeps the model's
+        reasoning out of the text channel and gives the validator a JSON
+        object to check before anything is persisted.
+        """
+        return {
+            "model": self.model,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "Analiza la llamada siguiendo todas las instrucciones del usuario. "
+                        f"Devuelve el resultado exclusivamente invocando la función "
+                        f"{self.ANALYSIS_TOOL_NAME}. "
+                        "No escribas razonamiento, borradores ni texto adicional."
+                    ),
+                },
+                {"role": "user", "content": prompt},
+            ],
+            "tools": [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": self.ANALYSIS_TOOL_NAME,
+                        "description": (
+                            "Entrega el análisis completo de la llamada respetando todos "
+                            "los campos obligatorios del contrato indicado por el usuario."
+                        ),
+                        "parameters": self._analysis_schema(),
+                    },
+                }
+            ],
+            "tool_choice": {
+                "type": "function",
+                "function": {"name": self.ANALYSIS_TOOL_NAME},
+            },
+            "parallel_tool_calls": False,
+            "temperature": 0,
+            "max_tokens": 20000,
+            "reasoning": {"exclude": True},
+        }
+
+    @staticmethod
+    def _analysis_schema() -> dict[str, Any]:
+        """Return the function-argument schema for one call analysis.
+
+        A generic ``object`` made the model produce ``{}`` as tool arguments.
+        Defining the complete structure makes every expected section visible to
+        the model and prevents an empty function invocation from being a valid
+        response.
+        """
+        string_array = {"type": "array", "items": {"type": "string"}}
+        filter_score = {
+            "type": "object",
+            "properties": {
+                "filtro": {"type": "string", "enum": ["Problema", "Preparación", "Personalidad"]},
+                "green_flags": {"type": "integer", "minimum": 0, "maximum": 5},
+                "total_preguntas": {"type": "integer", "minimum": 0, "maximum": 5},
+            },
+            "required": ["filtro", "green_flags", "total_preguntas"],
+            "additionalProperties": False,
+        }
+        question = {
+            "type": "object",
+            "properties": {
+                "codigo_pregunta": {"type": "string"},
+                "filtro": {"type": "string", "enum": ["Problema", "Preparación", "Personalidad"]},
+                "pregunta": {"type": "string"},
+                "clasificacion": {
+                    "type": "string",
+                    "enum": [
+                        "Green Flag",
+                        "Red Flag",
+                        "Pregunta no realizada",
+                        "Información insuficiente",
+                    ],
+                },
+                "evidencia": {"type": "string"},
+                "justificacion": {"type": "string"},
+                "puntuacion": {"type": "integer", "minimum": 0, "maximum": 1},
+            },
+            "required": [
+                "codigo_pregunta",
+                "filtro",
+                "pregunta",
+                "clasificacion",
+                "evidencia",
+                "justificacion",
+                "puntuacion",
+            ],
+            "additionalProperties": False,
+        }
+
+        return {
+            "type": "object",
+            "properties": {
+                "datos_identificacion": {
+                    "type": "object",
+                    "properties": {
+                        "fecha_llamada": {"type": "string"},
+                        "hora_inicio": {"type": "string"},
+                        "duracion_aproximada": {"type": "string"},
+                        "setter": {"type": "string"},
+                        "prospecto": {"type": "string"},
+                        "empresa": {"type": "string"},
+                        "telefono": {"type": "string"},
+                    },
+                    "required": [
+                        "fecha_llamada",
+                        "hora_inicio",
+                        "duracion_aproximada",
+                        "setter",
+                        "prospecto",
+                        "empresa",
+                        "telefono",
+                    ],
+                    "additionalProperties": False,
+                },
+                "diagnostico_prospecto": {
+                    "type": "object",
+                    "properties": {
+                        "llamada_evaluable": {"type": "boolean"},
+                        "motivo_no_evaluable": {"type": "string"},
+                        "puntuacion_total": {"type": "integer", "minimum": 0, "maximum": 15},
+                        "total_preguntas": {"type": "integer", "minimum": 0, "maximum": 15},
+                        "diagnostico": {"type": "string"},
+                        "interpretacion": {"type": "string"},
+                        "green_flags": string_array,
+                        "red_flags": string_array,
+                        "preguntas_no_realizadas": string_array,
+                        "informacion_insuficiente": string_array,
+                    },
+                    "required": [
+                        "llamada_evaluable",
+                        "motivo_no_evaluable",
+                        "puntuacion_total",
+                        "total_preguntas",
+                        "diagnostico",
+                        "interpretacion",
+                        "green_flags",
+                        "red_flags",
+                        "preguntas_no_realizadas",
+                        "informacion_insuficiente",
+                    ],
+                    "additionalProperties": False,
+                },
+                "puntuacion_por_filtro": {"type": "array", "items": filter_score},
+                "preguntas_evaluadas": {"type": "array", "items": question},
+                "calificacion_setter": {
+                    "type": "object",
+                    "properties": {
+                        "preguntas_realizadas": {"type": "integer", "minimum": 0, "maximum": 15},
+                        "preguntas_no_realizadas": {"type": "integer", "minimum": 0, "maximum": 15},
+                        "preguntas_abordadas_parcialmente": {"type": "integer", "minimum": 0, "maximum": 15},
+                        "porcentaje_cobertura": {"type": "number", "minimum": 0, "maximum": 100},
+                        "preguntas_importantes_no_cubiertas": string_array,
+                        "observaciones": {"type": "string"},
+                        "recomendaciones": string_array,
+                    },
+                    "required": [
+                        "preguntas_realizadas",
+                        "preguntas_no_realizadas",
+                        "preguntas_abordadas_parcialmente",
+                        "porcentaje_cobertura",
+                        "preguntas_importantes_no_cubiertas",
+                        "observaciones",
+                        "recomendaciones",
+                    ],
+                    "additionalProperties": False,
+                },
+                "resumen_general": {"type": "string"},
+                "proxima_accion_sugerida": {"type": "string"},
+                "resumen_para_crm": {"type": "string"},
+            },
+            "required": [
+                "datos_identificacion",
+                "diagnostico_prospecto",
+                "puntuacion_por_filtro",
+                "preguntas_evaluadas",
+                "calificacion_setter",
+                "resumen_general",
+                "proxima_accion_sugerida",
+                "resumen_para_crm",
+            ],
+            "additionalProperties": False,
+        }
 
     def _validate_settings(self) -> None:
         missing = []
@@ -84,7 +272,7 @@ class OpenRouterProvider:
             )
 
             response.raise_for_status()
-            logger.debug(f"Respuesta de OpenRouter: status={response.status_code}, body={response.text}")
+            logger.debug("Respuesta de OpenRouter recibida: status=%s", response.status_code)
             return response
         except httpx.HTTPError as exc:
             logger.error(f"Error HTTP de OpenRouter: {exc}")
@@ -92,22 +280,111 @@ class OpenRouterProvider:
                 "No fue posible obtener una respuesta de OpenRouter"
             ) from exc
 
-    @staticmethod
-    def _extract_content(response: httpx.Response) -> str:
+    def _extract_content(self, response: httpx.Response) -> str:
         try:
             data = response.json()
-            logger.debug(f"JSON de OpenRouter: {data}")
-            content = data["choices"][0]["message"]["content"]
-        except (IndexError, KeyError, TypeError, ValueError) as exc:
-            logger.error(f"Error al extraer contenido de OpenRouter: {exc}, response: {response.text}")
+
+            choices = data.get("choices") or []
+
+            if not choices:
+                raise OpenRouterResponseError(
+                    "OpenRouter no devolvió ninguna opción de respuesta"
+                )
+
+            choice = choices[0]
+
+            logger.warning(
+                "OpenRouter finish_reason=%r",
+                choice.get("finish_reason"),
+            )
+
+            message = choice.get("message") or {}
+            tool_calls = message.get("tool_calls")
+            if tool_calls:
+                return self._extract_analysis_from_tool_calls(tool_calls)
+
+            content = message.get("content")
+
+            logger.warning(
+                "OpenRouter no devolvió una llamada estructurada "
+                "(content_type=%s, content_length=%s)",
+                type(content).__name__,
+                len(content) if isinstance(content, str) else None,
+            )
+
+        except OpenRouterResponseError:
+            raise
+
+        except (ValueError, TypeError) as exc:
+            logger.error(
+                "Error al interpretar respuesta de OpenRouter: %s (response_length=%s)",
+                exc,
+                len(response.text),
+            )
             raise OpenRouterResponseError(
                 "OpenRouter devolvió una respuesta con formato inesperado"
             ) from exc
 
         if not isinstance(content, str) or not content.strip():
-            logger.warning(f"OpenRouter devolvió contenido vacío: {repr(content)}")
+            logger.warning(
+                "OpenRouter devolvió contenido vacío: %r",
+                content,
+            )
             raise OpenRouterResponseError(
                 "OpenRouter devolvió una respuesta vacía"
             )
 
-        return content.strip()
+        content = content.strip()
+
+        # Limpiar bloques Markdown si el modelo los agrega
+        if content.startswith("```json"):
+            content = content[len("```json"):].strip()
+
+        if content.startswith("```"):
+            content = content[len("```"):].strip()
+
+        if content.endswith("```"):
+            content = content[:-3].strip()
+
+        return content
+
+    def _extract_analysis_from_tool_calls(self, tool_calls: Any) -> str:
+        """Extract the sole, forced analysis function's object as JSON text."""
+        if not isinstance(tool_calls, list) or len(tool_calls) != 1:
+            raise OpenRouterResponseError(
+                "OpenRouter devolvió una cantidad inválida de análisis estructurados"
+            )
+
+        tool_call = tool_calls[0]
+        if not isinstance(tool_call, dict):
+            raise OpenRouterResponseError(
+                "OpenRouter devolvió una llamada estructurada con formato inesperado"
+            )
+
+        function = tool_call.get("function")
+        if not isinstance(function, dict) or function.get("name") != self.ANALYSIS_TOOL_NAME:
+            raise OpenRouterResponseError(
+                "OpenRouter devolvió una función distinta al análisis de llamada"
+            )
+
+        arguments = function.get("arguments")
+        if isinstance(arguments, str):
+            try:
+                parsed_arguments = json.loads(arguments)
+            except json.JSONDecodeError as exc:
+                raise OpenRouterResponseError(
+                    "OpenRouter devolvió argumentos estructurados que no son JSON válido"
+                ) from exc
+        elif isinstance(arguments, dict):
+            parsed_arguments = arguments
+        else:
+            raise OpenRouterResponseError(
+                "OpenRouter devolvió argumentos estructurados vacíos"
+            )
+
+        if not isinstance(parsed_arguments, dict) or not parsed_arguments:
+            raise OpenRouterResponseError(
+                "OpenRouter no incluyó el objeto de análisis estructurado"
+            )
+
+        return json.dumps(parsed_arguments, ensure_ascii=False)

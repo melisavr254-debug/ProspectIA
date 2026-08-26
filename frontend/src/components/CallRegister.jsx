@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { API_URL } from "../config/api";
-import { getToken } from "../utils/auth";
+import { getToken, getUsername } from "../utils/auth";
+import { validateCallForm } from "../utils/validation";
 
 const getCurrentLocalDateTime = () => {
   const now = new Date();
@@ -14,7 +15,7 @@ export default function CallRegister({ onCallCreated }) {
     prospect_name: "",
     phone: "",
     company: "",
-    setter: "",
+    setter: getUsername(),
     call_datetime: getCurrentLocalDateTime(),
     initial_notes: "",
   });
@@ -35,15 +36,10 @@ export default function CallRegister({ onCallCreated }) {
   const handleSubmit = async (event) => {
     event.preventDefault();
 
-    const prospectName = formData.prospect_name.trim();
-    const phone = formData.phone.trim();
-    const setter = formData.setter.trim();
-
-    if (!prospectName || !phone || !setter) {
+    const validation = validateCallForm(formData);
+    if (validation.error) {
       setMessageType("danger");
-      setMessage(
-        "Completa la información requerida para continuar."
-      );
+      setMessage(validation.error);
       return;
     }
 
@@ -52,15 +48,7 @@ export default function CallRegister({ onCallCreated }) {
       setMessageType("info");
       setMessage("Guardando información de la llamada...");
 
-      const payload = {
-        ...formData,
-        prospect_name: prospectName,
-        phone,
-        setter,
-        company: formData.company.trim(),
-        initial_notes: formData.initial_notes.trim(),
-        call_datetime: formData.call_datetime || null,
-      };
+      const payload = validation.value;
 
       const response = await fetch(`${API_URL}/api/calls`, {
         method: "POST",
@@ -112,6 +100,7 @@ export default function CallRegister({ onCallCreated }) {
               onChange={handleChange}
               required
               maxLength={150}
+              autoComplete="name"
               placeholder="Ej. Carlos Mendoza"
             />
           </label>
@@ -124,6 +113,7 @@ export default function CallRegister({ onCallCreated }) {
               value={formData.company}
               onChange={handleChange}
               maxLength={150}
+              autoComplete="organization"
               placeholder="Ej. TechCorp SA"
             />
           </label>
@@ -137,20 +127,20 @@ export default function CallRegister({ onCallCreated }) {
               onChange={handleChange}
               required
               maxLength={30}
+              inputMode="tel"
+              autoComplete="tel"
               placeholder="+52 55 1234 5678"
             />
           </label>
 
           <label>
-            Setter responsable *
+            Setter responsable
             <input
               type="text"
               name="setter"
               value={formData.setter}
-              onChange={handleChange}
-              required
-              maxLength={100}
-              placeholder="Ej. Ana"
+              readOnly
+              aria-readonly="true"
             />
           </label>
 
@@ -179,7 +169,7 @@ export default function CallRegister({ onCallCreated }) {
         </label>
 
         <p className="form-help">
-          Los campos nombre del prospecto, teléfono y setter son necesarios para
+          Los campos nombre del prospecto y teléfono  son necesarios para
           iniciar la grabación.
         </p>
 

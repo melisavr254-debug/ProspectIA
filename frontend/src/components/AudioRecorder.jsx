@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useRef } from "react";
 import { API_URL } from "../config/api";
 import { getToken } from "../utils/auth";
+import ProtectedAudioPlayer from "./ProtectedAudioPlayer";
 
 const formatTime = (value) => {
   const minutes = Math.floor(value / 60);
@@ -27,6 +28,7 @@ const initialRecorderState = {
   recording: false,
   audioUrl: "",
   savedAudioUrl: "",
+  savedFilename: "",
   processing: false,
   message: "",
   messageType: "info",
@@ -55,7 +57,7 @@ export default function AudioRecorder({
   const canvasRef = useRef(null);
 
   const [state, dispatch] = useReducer(recorderReducer, initialRecorderState);
-  const { recording, audioUrl, savedAudioUrl, processing, message, messageType, seconds } = state;
+  const { recording, audioUrl, savedAudioUrl, savedFilename, processing, message, messageType, seconds } = state;
 
   const phase = recording
     ? "recording"
@@ -232,6 +234,7 @@ export default function AudioRecorder({
       dispatch({ type: "messageType", value: "info" });
       dispatch({ type: "audioUrl", value: "" });
       dispatch({ type: "savedAudioUrl", value: "" });
+      dispatch({ type: "savedFilename", value: "" });
       dispatch({ type: "processing", value: false });
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -346,6 +349,7 @@ export default function AudioRecorder({
       if (isMountedRef.current) {
         dispatch({ type: "audioUrl", value: "" });
         dispatch({ type: "savedAudioUrl", value: `${API_URL}${data.stream_url}` });
+        dispatch({ type: "savedFilename", value: data.filename || "grabacion.webm" });
         onAnalysisReady?.(data);
         dispatch({ type: "message", value: "" });
         dispatch({ type: "messageType", value: "info" });
@@ -422,7 +426,11 @@ export default function AudioRecorder({
             </div>
           </div>
 
-          <audio controls src={savedAudioUrl || audioUrl} aria-label="Audio grabado" />
+          <ProtectedAudioPlayer
+            streamUrl={savedAudioUrl}
+            downloadUrl={`/api/calls/${callId}/audio/download`}
+            filename={savedFilename || "grabacion.webm"}
+          />
         </section>
       )}
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { API_URL } from "../config/api";
 import { getToken } from "../utils/auth";
+import { validateSearchText } from "../utils/validation";
 
 const formatDate = (value) => {
   if (!value) return "Fecha no disponible";
@@ -76,14 +77,21 @@ export default function CallHistory({ onSelectCall }) {
       setLoading(true);
       setError("");
 
+      const searchValidation = validateSearchText(search);
+      if (searchValidation.error) {
+        setLoading(false);
+        setError(searchValidation.error);
+        return;
+      }
+
       try {
         const params = new URLSearchParams({
           limit: String(PAGE_SIZE),
           offset: String(page * PAGE_SIZE),
           filter,
         });
-        if (search.trim()) {
-          params.set("search", search.trim());
+        if (searchValidation.value) {
+          params.set("search", searchValidation.value);
         }
 
         const response = await fetch(
@@ -167,6 +175,7 @@ export default function CallHistory({ onSelectCall }) {
             onChange={handleSearchChange}
             placeholder="Buscar prospecto, teléfono o setter..."
             aria-label="Buscar en historial"
+            maxLength={100}
           />
         </div>
 
