@@ -30,6 +30,14 @@ OPENROUTER_TIMEOUT = int(
     os.getenv("OPENROUTER_TIMEOUT", "60")
 )
 
+
+# Whisper model configuration (faster-whisper)
+WHISPER_MODEL_NAME = os.getenv("WHISPER_MODEL_NAME", "small")
+WHISPER_DEVICE = os.getenv("WHISPER_DEVICE", "cpu")
+WHISPER_COMPUTE_TYPE = os.getenv("WHISPER_COMPUTE_TYPE", "int8")
+WHISPER_LANGUAGE = os.getenv("WHISPER_LANGUAGE", "es")
+WHISPER_BEAM_SIZE = int(os.getenv("WHISPER_BEAM_SIZE", "5"))
+
 JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY")
 
 JWT_ALGORITHM = os.getenv(

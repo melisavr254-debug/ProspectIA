@@ -11,8 +11,7 @@ import Login from "./components/Login";
 import AccountSettings from "./components/AccountSettings";import AdminUsers from "./components/AdminUsers";
 import { API_URL } from "./config/api";
 import {getToken,isAuthenticated,logout,getUsername,getRole,} from "./utils/auth";
-import {classificationClass,createSafeFilename,getAnalysisViewModel,getItemText,} 
-from "./utils/analysis";
+import {classificationClass,createSafeFilename,diagnosisClass,getAnalysisViewModel,getItemText,} from "./utils/analysis";
 import "./App.css";
 
 const getViewFromPath = (pathname) => {
@@ -437,6 +436,7 @@ useEffect(() => {
     diagnosisInfo,
     isEvaluable,
     scoreTotal,
+    diagnosisLabel,
     summaryGeneralText,
     crmSummaryText,
     nextActionText,
@@ -447,8 +447,6 @@ useEffect(() => {
     redFlags,
     pendingQuestions,
     insufficientInfo,
-    coveragePercent,
-    coverageMeta,
     motivoNoEvaluable,
   } = getAnalysisViewModel(analysisResult);
 
@@ -500,8 +498,19 @@ useEffect(() => {
       />
 
       <header className="global-topbar">
+        <div className="global-topbar-left">
+          <button
+            type="button"
+            className="mobile-menu-btn"
+            onClick={() => dispatch({ type: "sidebarOpen", value: !sidebarOpen })}
+            aria-label={sidebarOpen ? "Cerrar menú lateral" : "Abrir menú lateral"}
+            aria-expanded={sidebarOpen}
+          >
+            ☰
+          </button>
 
-        <h2>ProspectIA</h2>
+          <h2>ProspectIA</h2>
+        </div>
 
       <div className="topbar-user"
        ref={userMenuRef}
@@ -535,15 +544,6 @@ useEffect(() => {
       </header>
 
       <main className={`main-area ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
-        <button
-          type="button"
-          className="mobile-menu-btn"
-          onClick={() => dispatch({ type: "sidebarOpen", value: true })}
-          aria-label="Abrir menú lateral"
-        >
-          ☰
-        </button>
-
         <div className="page-content">
           <section
             className={`page-grid ${
@@ -577,11 +577,11 @@ useEffect(() => {
             )}
 
             {activeView === "new-call" && !currentCall && (
-  <CallRegister onCallCreated={handleCallCreated} />
-)}
+              <CallRegister onCallCreated={handleCallCreated} />
+            )}
 
-{((activeView === "new-call" && currentCall && !isHistoryView) ||
-  (activeView === "history" && currentCall && isHistoryView)) && (
+            {((activeView === "new-call" && currentCall && !isHistoryView) ||
+              (activeView === "history" && currentCall && isHistoryView)) && (
               <>
                 {activeView === "history" && isHistoryView && (
                   <button
@@ -742,235 +742,234 @@ useEffect(() => {
                           </div>
                         ) : (
                           <>
-  <div className="summary-overview">
-    <div className="overview-score-card">
-      <div className="overview-label">Puntuación</div>
+                            <div className="summary-overview">
+                              <div className={`overview-diagnosis-card ${diagnosisClass(diagnosisLabel)}`}>
+                                <div className="overview-label">
+                                  Diagnóstico
+                                </div>
 
-      <div className="score-large">
-        {scoreTotal} <small>/ 15</small>
-      </div>
+                                <div className="diagnosis-value">
+                                  <span className="diagnosis-icon" aria-hidden="true">
+                                    {diagnosisClass(diagnosisLabel) === "ideal" && "✓"}
+                                    {diagnosisClass(diagnosisLabel) === "potential" && "↗"}
+                                    {diagnosisClass(diagnosisLabel) === "doubtful" && "?"}
+                                    {diagnosisClass(diagnosisLabel) === "not-fit" && "!"}
+                                    {diagnosisClass(diagnosisLabel) === "insufficient" && "–"}
+                                  </span>
 
-      <div className="score-label">
-        Green Flags identificadas
-      </div>
-    </div>
+                                  <span>{diagnosisLabel}</span>
+                                </div>
+                              </div>
 
-    {coveragePercent !== null && (
-      <div className="coverage-card">
-        <div className="overview-label">
-          Cobertura
-        </div>
+                              <div className="overview-score-card">
+                                <div className="overview-label">
+                                  Puntuación
+                                </div>
 
-        <div className="coverage-large">
-          {coveragePercent}%
-        </div>
+                                <div className="score-large">
+                                  {scoreTotal} <small>/ 15</small>
+                                </div>
 
-        {coverageMeta && (
-          <div className="coverage-meta">
-            {coverageMeta}
-          </div>
-        )}
-      </div>
-    )}
-  </div>
+                                <div className="score-label">
+                                  Green Flags identificadas
+                                </div>
+                              </div>
+                            </div>
 
-  <div className="analysis-interpretation">
-    {diagnosisInfo.interpretacion ||
-      "Revisa las señales identificadas antes de registrar la llamada en el CRM."}
-  </div>
+                            <div className="analysis-interpretation">
+                              {diagnosisInfo.interpretacion ||
+                                "Revisa las señales identificadas antes de registrar la llamada en el CRM."}
+                            </div>
 
-  <div className="filter-cards">
-    {filterScores.map(({ name, score, questions }) => {
-      const isExpanded = Boolean(
-        expandedSections[`filter-${name}`]
-      );
+                            <div className="filter-cards">
+                              {filterScores.map(({ name, score, questions }) => {
+                                const isExpanded = Boolean(
+                                  expandedSections[`filter-${name}`]
+                                );
 
-      return (
-        <div
-          className={`filter-card ${
-            isExpanded ? "expanded" : ""
-          }`}
-          key={name}
-        >
-          <button
-            type="button"
-            className="expandable-card-toggle"
-            onClick={() =>
-              toggleSection(`filter-${name}`)
-            }
-            aria-expanded={isExpanded}
-          >
-            <span>{name}</span>
-            <strong>{score}/5</strong>
-            <span aria-hidden="true">
-              {isExpanded ? "⌃" : "⌄"}
-            </span>
-          </button>
+                                return (
+                                  <div
+                                    className={`filter-card ${
+                                      isExpanded ? "expanded" : ""
+                                    }`}
+                                    key={name}
+                                  >
+                                    <button
+                                      type="button"
+                                      className="expandable-card-toggle"
+                                      onClick={() =>
+                                        toggleSection(`filter-${name}`)
+                                      }
+                                      aria-expanded={isExpanded}
+                                    >
+                                      <span>{name}</span>
+                                      <strong>{score}/5</strong>
+                                      <span aria-hidden="true">
+                                        {isExpanded ? "⌃" : "⌄"}
+                                      </span>
+                                    </button>
 
-          <div className="filter-card-line">
-            <div
-              className="filter-card-fill"
-              style={{ width: `${score * 20}%` }}
-            />
-          </div>
+                                    <div className="filter-card-line">
+                                      <div
+                                        className="filter-card-fill"
+                                        style={{ width: `${score * 20}%` }}
+                                      />
+                                    </div>
 
-          {isExpanded && (
-            <div className="question-list">
-              {questions.map((question) => (
-                <article
-                  className="question-item"
-                  key={question.codigo_pregunta}
-                >
-                  <div className="question-item-heading">
-                    <strong>
-                      {question.codigo_pregunta}
-                    </strong>
+                                    {isExpanded && (
+                                      <div className="question-list">
+                                        {questions.map((question) => (
+                                          <article
+                                            className="question-item"
+                                            key={question.codigo_pregunta}
+                                          >
+                                            <div className="question-item-heading">
+                                              <strong>
+                                                {question.codigo_pregunta}
+                                              </strong>
 
-                    <span
-                      className={`classification-dot ${classificationClass(
-                        question.clasificacion
-                      )}`}
-                    />
+                                              <span
+                                                className={`classification-dot ${classificationClass(
+                                                  question.clasificacion
+                                                )}`}
+                                              />
 
-                    {question.clasificacion ||
-                      "Sin clasificación"}
-                  </div>
+                                              {question.clasificacion ||
+                                                "Sin clasificación"}
+                                            </div>
 
-                  <p className="question-text">
-                    {question.pregunta}
-                  </p>
+                                            <p className="question-text">
+                                              {question.pregunta}
+                                            </p>
 
-                  {question.evidencia && (
-                    <p>
-                      <b>Evidencia:</b>{" "}
-                      {question.evidencia}
-                    </p>
-                  )}
+                                            {question.evidencia && (
+                                              <p>
+                                                <b>Evidencia:</b>{" "}
+                                                {question.evidencia}
+                                              </p>
+                                            )}
 
-                  {question.justificacion && (
-                    <p>
-                      <b>Justificación:</b>{" "}
-                      {question.justificacion}
-                    </p>
-                  )}
-                </article>
-              ))}
+                                            {question.justificacion && (
+                                              <p>
+                                                <b>Justificación:</b>{" "}
+                                                {question.justificacion}
+                                              </p>
+                                            )}
+                                          </article>
+                                        ))}
 
-              {!questions.length && (
-                <p className="empty-detail">
-                  No hay preguntas evaluadas para este filtro.
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-      );
-    })}
-  </div>
-
-  <ExpandableListCard
-    title={`Green Flags (${greenFlags.length})`}
-    subtitle="Señales positivas"
-    items={greenFlags}
-    icon=""
-    sectionKey="greenFlags"
-    expandedSections={expandedSections}
-    toggleSection={toggleSection}
-    getItemText={getItemText}
-    getQuestionByCode={getQuestionByCode}
-  />
-
-  <ExpandableListCard
-    title={`Red Flags (${redFlags.length})`}
-    subtitle="Riesgos identificados"
-    items={redFlags}
-    icon=""
-    sectionKey="red-flags"
-    expandedSections={expandedSections}
-    toggleSection={toggleSection}
-    getItemText={getItemText}
-    getQuestionByCode={getQuestionByCode}
-    emptyMessage="No se identificaron Red Flags en esta llamada."
-  />
-
-  {pendingQuestions.length > 0 && (
-    <ExpandableListCard
-      title={`Preguntas no realizadas (${pendingQuestions.length})`}
-      subtitle="Aspectos que no se cubrieron durante la llamada"
-      items={pendingQuestions}
-      icon=""
-      sectionKey="pending"
-      expandedSections={expandedSections}
-      toggleSection={toggleSection}
-      getItemText={getItemText}
-      getQuestionByCode={getQuestionByCode}
-    />
-  )}
-
-  {insufficientInfo.length > 0 && (
-    <ExpandableListCard
-      title={`Información insuficiente (${insufficientInfo.length})`}
-      subtitle="Aspectos que requieren mayor exploración"
-      items={insufficientInfo}
-      icon=""
-      sectionKey="insufficient"
-      expandedSections={expandedSections}
-      toggleSection={toggleSection}
-      getItemText={getItemText}
-      getQuestionByCode={getQuestionByCode}
-    />
-  )}
-
-  {executiveSummaryText && (
-    <div className="executive-summary-card">
-      <div className="executive-summary-card-header">
-        <span className="analysis-summary-label">
-          {summaryLabelText}
-        </span>
-      </div>
-
-      <div className="executive-summary-content">
-        {executiveSummaryText}
-      </div>
-    </div>
-  )}
-
-  {nextActionText && (
-    <div className="next-step-card">
-      <div className="next-step-label">
-        Próximo paso
-      </div>
-
-      <p>{nextActionText}</p>
-    </div>
-  )}
-
-  {crmSummaryText && (
-    <div className="crm-accordion-card">
-      <button
-        type="button"
-        className="crm-accordion-toggle"
-        onClick={() =>
-          dispatch({ type: "toggleCRMDetails" })
-        }
-        aria-expanded={showCRMDetails}
-      >
-        {showCRMDetails
-          ? "Ocultar resumen completo para CRM"
-          : "Ver resumen completo para CRM"}
-      </button>
-
-      {showCRMDetails && (
-        <div className="crm-accordion-content">
-          <pre>{crmSummaryText}</pre>
-        </div>
-      )}
-    </div>
-  )}
+                                        {!questions.length && (
+                                          <p className="empty-detail">
+                                            No hay preguntas evaluadas para este filtro.
+                                          </p>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
                           </>
                         )}
 
-                        {/* BOTONES: FUERA DEL IF DE isEvaluable */}
+                        <ExpandableListCard
+                          title={`Green Flags (${greenFlags.length})`}
+                          subtitle="Señales positivas"
+                          items={greenFlags}
+                          icon="✓"
+                          sectionKey="greenFlags"
+                          expandedSections={expandedSections}
+                          toggleSection={toggleSection}
+                          getItemText={getItemText}
+                          getQuestionByCode={getQuestionByCode}
+                        />
+
+                        <ExpandableListCard
+                          title={`Red Flags (${redFlags.length})`}
+                          subtitle="Riesgos identificados"
+                          items={redFlags}
+                          icon="!"
+                          sectionKey="red-flags"
+                          expandedSections={expandedSections}
+                          toggleSection={toggleSection}
+                          getItemText={getItemText}
+                          getQuestionByCode={getQuestionByCode}
+                          emptyMessage="No se identificaron Red Flags en esta llamada."
+                        />
+
+                        {pendingQuestions.length > 0 && (
+                          <ExpandableListCard
+                            title={`Preguntas no realizadas (${pendingQuestions.length})`}
+                            subtitle="Aspectos que no se cubrieron durante la llamada"
+                            items={pendingQuestions}
+                            icon="?"
+                            sectionKey="pending"
+                            expandedSections={expandedSections}
+                            toggleSection={toggleSection}
+                            getItemText={getItemText}
+                            getQuestionByCode={getQuestionByCode}
+                          />
+                        )}
+
+                        {insufficientInfo.length > 0 && (
+                          <ExpandableListCard
+                            title={`Información insuficiente (${insufficientInfo.length})`}
+                            subtitle="Aspectos que requieren mayor exploración"
+                            items={insufficientInfo}
+                            icon="–"
+                            sectionKey="insufficient"
+                            expandedSections={expandedSections}
+                            toggleSection={toggleSection}
+                            getItemText={getItemText}
+                            getQuestionByCode={getQuestionByCode}
+                          />
+                        )}
+
+                        {executiveSummaryText && (
+                          <div className="executive-summary-card">
+                            <div className="executive-summary-card-header">
+                              <span className="analysis-summary-label">
+                                {summaryLabelText}
+                              </span>
+                            </div>
+
+                            <div className="executive-summary-content">
+                              {executiveSummaryText}
+                            </div>
+                          </div>
+                        )}
+
+                        {nextActionText && (
+                          <div className="next-step-card">
+                            <div className="next-step-label">
+                              Próximo paso
+                            </div>
+
+                            <p>{nextActionText}</p>
+                          </div>
+                        )}
+
+                        {crmSummaryText && (
+                          <div className="crm-accordion-card">
+                            <button
+                              type="button"
+                              className="crm-accordion-toggle"
+                              onClick={() => dispatch({ type: "toggleCRMDetails" })}
+                              aria-expanded={showCRMDetails}
+                            >
+                              {showCRMDetails
+                                ? "Ocultar resumen completo para CRM"
+                                : "Ver resumen completo para CRM"}
+                            </button>
+
+                            {showCRMDetails && (
+                              <div className="crm-accordion-content">
+                                <pre>{crmSummaryText}</pre>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
                         {!isHistoryView && (
                           <div className="completed-call-actions">
                             <button

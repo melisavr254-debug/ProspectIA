@@ -4,6 +4,7 @@ from threading import Lock
 from time import perf_counter
 
 from faster_whisper import WhisperModel
+from app import config
 
 
 @dataclass(frozen=True)
@@ -19,15 +20,18 @@ class WhisperService:
 
     def __init__(
         self,
-        model_name: str = "base",
-        device: str = "cpu",
-        compute_type: str = "int8",
-        language: str = "es",
+        model_name: str | None = None,
+        device: str | None = None,
+        compute_type: str | None = None,
+        language: str | None = None,
+        beam_size: int | None = None,
     ):
-        self.model_name = model_name
-        self.device = device
-        self.compute_type = compute_type
-        self.language = language
+        # Allow overriding via parameters or fall back to app config
+        self.model_name = model_name or config.WHISPER_MODEL_NAME
+        self.device = device or config.WHISPER_DEVICE
+        self.compute_type = compute_type or config.WHISPER_COMPUTE_TYPE
+        self.language = language or config.WHISPER_LANGUAGE
+        self.beam_size = beam_size or config.WHISPER_BEAM_SIZE
         self._model: WhisperModel | None = None
         self._model_lock = Lock()
         self._transcription_lock = Lock()
@@ -54,6 +58,7 @@ class WhisperService:
             segments, info = self.load_model().transcribe(
                 audio_path,
                 language=self.language,
+                beam_size=self.beam_size,
             )
             return TranscriptionResult(
                 text=self.normalize(segments),

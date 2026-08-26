@@ -118,7 +118,7 @@ class CallService:
                 detail="No fue posible actualizar la llamada",
             ) from exc
 
-        analysis_context = self.repository.get_analysis_context(call_id)
+        analysis_context = self.repository.get_analysis_context(call_id,user_id=user_id,)
         if not analysis_context:
             raise HTTPException(status_code=404, detail="Llamada no encontrada")
 

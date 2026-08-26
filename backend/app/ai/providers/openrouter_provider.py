@@ -154,97 +154,107 @@ class OpenRouterProvider:
             "additionalProperties": False,
         }
 
+        analysis_properties = {
+            "datos_identificacion": {
+                "type": "object",
+                "properties": {
+                    "fecha_llamada": {"type": "string"},
+                    "hora_inicio": {"type": "string"},
+                    "duracion_aproximada": {"type": "string"},
+                    "setter": {"type": "string"},
+                    "prospecto": {"type": "string"},
+                    "empresa": {"type": "string"},
+                    "telefono": {"type": "string"},
+                },
+                "required": [
+                    "fecha_llamada",
+                    "hora_inicio",
+                    "duracion_aproximada",
+                    "setter",
+                    "prospecto",
+                    "empresa",
+                    "telefono",
+                ],
+                "additionalProperties": False,
+            },
+            "diagnostico_prospecto": {
+                "type": "object",
+                "properties": {
+                    "llamada_evaluable": {"type": "boolean"},
+                    "motivo_no_evaluable": {"type": "string"},
+                    "puntuacion_total": {"type": "integer", "minimum": 0, "maximum": 15},
+                    "total_preguntas": {"type": "integer", "minimum": 0, "maximum": 15},
+                    "diagnostico": {"type": "string"},
+                    "interpretacion": {"type": "string"},
+                    "green_flags": string_array,
+                    "red_flags": string_array,
+                    "preguntas_no_realizadas": string_array,
+                    "informacion_insuficiente": string_array,
+                },
+                "required": [
+                    "llamada_evaluable",
+                    "motivo_no_evaluable",
+                    "puntuacion_total",
+                    "total_preguntas",
+                    "diagnostico",
+                    "interpretacion",
+                    "green_flags",
+                    "red_flags",
+                    "preguntas_no_realizadas",
+                    "informacion_insuficiente",
+                ],
+                "additionalProperties": False,
+            },
+            "puntuacion_por_filtro": {"type": "array", "items": filter_score},
+            "preguntas_evaluadas": {"type": "array", "items": question},
+            "calificacion_setter": {
+                "type": "object",
+                "properties": {
+                    "preguntas_realizadas": {"type": "integer", "minimum": 0, "maximum": 15},
+                    "preguntas_no_realizadas": {"type": "integer", "minimum": 0, "maximum": 15},
+                    "preguntas_abordadas_parcialmente": {"type": "integer", "minimum": 0, "maximum": 15},
+                    "porcentaje_cobertura": {"type": "number", "minimum": 0, "maximum": 100},
+                    "preguntas_importantes_no_cubiertas": string_array,
+                    "observaciones": {"type": "string"},
+                    "recomendaciones": string_array,
+                },
+                "required": [
+                    "preguntas_realizadas",
+                    "preguntas_no_realizadas",
+                    "preguntas_abordadas_parcialmente",
+                    "porcentaje_cobertura",
+                    "preguntas_importantes_no_cubiertas",
+                    "observaciones",
+                    "recomendaciones",
+                ],
+                "additionalProperties": False,
+            },
+            "resumen_general": {"type": "string"},
+            "proxima_accion_sugerida": {"type": "string"},
+            "resumen_para_crm": {"type": "string"},
+        }
+
+        # Wrap the full analysis schema under a single top-level `analysis` key
         return {
             "type": "object",
             "properties": {
-                "datos_identificacion": {
+                "analysis": {
                     "type": "object",
-                    "properties": {
-                        "fecha_llamada": {"type": "string"},
-                        "hora_inicio": {"type": "string"},
-                        "duracion_aproximada": {"type": "string"},
-                        "setter": {"type": "string"},
-                        "prospecto": {"type": "string"},
-                        "empresa": {"type": "string"},
-                        "telefono": {"type": "string"},
-                    },
+                    "properties": analysis_properties,
                     "required": [
-                        "fecha_llamada",
-                        "hora_inicio",
-                        "duracion_aproximada",
-                        "setter",
-                        "prospecto",
-                        "empresa",
-                        "telefono",
+                        "datos_identificacion",
+                        "diagnostico_prospecto",
+                        "puntuacion_por_filtro",
+                        "preguntas_evaluadas",
+                        "calificacion_setter",
+                        "resumen_general",
+                        "proxima_accion_sugerida",
+                        "resumen_para_crm",
                     ],
                     "additionalProperties": False,
-                },
-                "diagnostico_prospecto": {
-                    "type": "object",
-                    "properties": {
-                        "llamada_evaluable": {"type": "boolean"},
-                        "motivo_no_evaluable": {"type": "string"},
-                        "puntuacion_total": {"type": "integer", "minimum": 0, "maximum": 15},
-                        "total_preguntas": {"type": "integer", "minimum": 0, "maximum": 15},
-                        "diagnostico": {"type": "string"},
-                        "interpretacion": {"type": "string"},
-                        "green_flags": string_array,
-                        "red_flags": string_array,
-                        "preguntas_no_realizadas": string_array,
-                        "informacion_insuficiente": string_array,
-                    },
-                    "required": [
-                        "llamada_evaluable",
-                        "motivo_no_evaluable",
-                        "puntuacion_total",
-                        "total_preguntas",
-                        "diagnostico",
-                        "interpretacion",
-                        "green_flags",
-                        "red_flags",
-                        "preguntas_no_realizadas",
-                        "informacion_insuficiente",
-                    ],
-                    "additionalProperties": False,
-                },
-                "puntuacion_por_filtro": {"type": "array", "items": filter_score},
-                "preguntas_evaluadas": {"type": "array", "items": question},
-                "calificacion_setter": {
-                    "type": "object",
-                    "properties": {
-                        "preguntas_realizadas": {"type": "integer", "minimum": 0, "maximum": 15},
-                        "preguntas_no_realizadas": {"type": "integer", "minimum": 0, "maximum": 15},
-                        "preguntas_abordadas_parcialmente": {"type": "integer", "minimum": 0, "maximum": 15},
-                        "porcentaje_cobertura": {"type": "number", "minimum": 0, "maximum": 100},
-                        "preguntas_importantes_no_cubiertas": string_array,
-                        "observaciones": {"type": "string"},
-                        "recomendaciones": string_array,
-                    },
-                    "required": [
-                        "preguntas_realizadas",
-                        "preguntas_no_realizadas",
-                        "preguntas_abordadas_parcialmente",
-                        "porcentaje_cobertura",
-                        "preguntas_importantes_no_cubiertas",
-                        "observaciones",
-                        "recomendaciones",
-                    ],
-                    "additionalProperties": False,
-                },
-                "resumen_general": {"type": "string"},
-                "proxima_accion_sugerida": {"type": "string"},
-                "resumen_para_crm": {"type": "string"},
+                }
             },
-            "required": [
-                "datos_identificacion",
-                "diagnostico_prospecto",
-                "puntuacion_por_filtro",
-                "preguntas_evaluadas",
-                "calificacion_setter",
-                "resumen_general",
-                "proxima_accion_sugerida",
-                "resumen_para_crm",
-            ],
+            "required": ["analysis"],
             "additionalProperties": False,
         }
 
@@ -386,5 +396,10 @@ class OpenRouterProvider:
             raise OpenRouterResponseError(
                 "OpenRouter no incluyó el objeto de análisis estructurado"
             )
+
+        # If the model returned the wrapper `analysis` object, unwrap it for
+        # callers that expect the inner analysis object as the JSON payload.
+        if "analysis" in parsed_arguments and isinstance(parsed_arguments["analysis"], dict):
+            return json.dumps(parsed_arguments["analysis"], ensure_ascii=False)
 
         return json.dumps(parsed_arguments, ensure_ascii=False)

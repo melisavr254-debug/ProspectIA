@@ -18,6 +18,18 @@ export const classificationClass = (classification) => {
   return "neutral";
 };
 
+export const diagnosisClass = (diagnosis) => {
+  const normalized = String(diagnosis || "").trim().toLowerCase();
+
+  if (normalized.includes("cliente ideal")) return "ideal";
+  if (normalized.includes("potencial")) return "potential";
+  if (normalized.includes("dudoso")) return "doubtful";
+  if (normalized.includes("no es fit") || normalized.includes("no fit")) return "not-fit";
+  if (normalized.includes("información insuficiente")) return "insufficient";
+
+  return "neutral";
+};
+
 export const getAnalysisViewModel = (analysisResult) => {
   const aiJson = analysisResult?.summary?.ai_json ?? {};
   const diagnosisInfo = aiJson.diagnostico_prospecto ?? {};
@@ -38,9 +50,34 @@ export const getAnalysisViewModel = (analysisResult) => {
     ? diagnosisInfo.puntuacion_total
     : analysisResult?.summary?.score ?? 0;
   const diagnosisText = diagnosisInfo.diagnostico || analysisResult?.summary?.diagnosis || "";
-  const diagnosisLabel = diagnosisText || classificationLabel || (
-    !isEvaluable ? "Información insuficiente" : scoreTotal >= 12 ? "Cliente ideal" : scoreTotal >= 9 ? "Potencial" : "No es fit"
-  );
+  const rawDiagnosisLabel =
+  diagnosisText ||
+  classificationLabel ||
+  "";
+
+const normalizedDiagnosis = rawDiagnosisLabel
+  .toString()
+  .trim()
+  .toLowerCase();
+
+const diagnosisLabel = !isEvaluable
+  ? "Información insuficiente"
+  : normalizedDiagnosis.includes("cliente ideal")
+    ? "Cliente Ideal"
+    : normalizedDiagnosis.includes("potencial")
+      ? "Potencial"
+      : normalizedDiagnosis.includes("dudoso")
+        ? "Dudoso"
+        : normalizedDiagnosis.includes("no es fit") ||
+          normalizedDiagnosis.includes("no fit")
+          ? "No es Fit"
+          : scoreTotal >= 13
+            ? "Cliente Ideal"
+            : scoreTotal >= 10
+              ? "Potencial"
+              : scoreTotal >= 7
+                ? "Dudoso"
+                : "No es Fit";
   const summaryGeneralText = aiJson.resumen_general?.trim() || aiJson.resumen_ejecutivo?.trim() || "";
   const crmSummaryText = analysisResult?.summary?.crm_summary?.trim() || aiJson.resumen_para_crm?.trim() || "";
   const nextActionText = aiJson.proxima_accion?.trim() || aiJson.proxima_accion_sugerida?.trim() || "";

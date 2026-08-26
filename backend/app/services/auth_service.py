@@ -20,15 +20,15 @@ class AuthService:
         user = self.repository.get_by_username(username)
 
         if not user:
-            return None, None
+            return None, None, None
 
         user_id, db_username, password_hash, is_active, role = user
 
         if not is_active:
-            return None, None
+            return None, None, None
 
         if not verify_password(password, password_hash):
-            return None, None
+            return None, None, None
 
         if remember_me:
             expiration = datetime.utcnow() + timedelta(days=7)
@@ -74,6 +74,10 @@ class AuthService:
         if current_password == new_password:
             raise ValueError(
                 "La nueva contraseña debe ser diferente"
+            )
+        if len(new_password) < 12:
+            raise ValueError(
+                "La nueva contraseña debe tener al menos 12 caracteres"
             )
 
         new_password_hash = hash_password(new_password)
