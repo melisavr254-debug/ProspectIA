@@ -50,6 +50,7 @@ def create_user(
     "/users/{user_id}/status",
     response_model=AdminUserResponse,
 )
+
 def update_user_status(
     user_id: int,
     data: AdminUserStatusUpdate,
@@ -58,7 +59,7 @@ def update_user_status(
     return service.update_user_status(
         user_id=user_id,
         is_active=data.is_active,
-        current_user_id=current_user["id"],
+        current_user_id=current_user["user_id"],
     )
 
 @router.patch(

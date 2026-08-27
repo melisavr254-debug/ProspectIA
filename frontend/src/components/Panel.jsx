@@ -2,22 +2,23 @@ import { useEffect, useState } from "react";
 import { API_URL } from "../config/api";
 import { getToken } from "../utils/auth";
 
+const COMMON_SVG_PROPS = {
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: "1.8",
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+  width: 24,
+  height: 24,
+};
+
 const DashboardIcon = ({ name }) => {
-  const common = {
-    viewBox: "0 0 24 24",
-    fill: "none",
-    stroke: "currentColor",
-    strokeWidth: "1.8",
-    strokeLinecap: "round",
-    strokeLinejoin: "round",
-    width: 24,
-    height: 24,
-  };
 
   switch (name) {
     case "calls":
       return (
-        <svg {...common}>
+        <svg {...COMMON_SVG_PROPS}>
           <rect x="4" y="3" width="16" height="18" rx="2" />
           <path d="M8 7h8" />
           <path d="M8 11h2" />
@@ -29,7 +30,7 @@ const DashboardIcon = ({ name }) => {
 
     case "evaluated":
       return (
-        <svg {...common}>
+        <svg {...COMMON_SVG_PROPS}>
           <circle cx="12" cy="12" r="8.5" />
           <path d="m8.5 12 2.3 2.3 4.8-5" />
         </svg>
@@ -37,7 +38,7 @@ const DashboardIcon = ({ name }) => {
 
     case "insufficient":
       return (
-        <svg {...common}>
+        <svg {...COMMON_SVG_PROPS}>
           <circle cx="12" cy="12" r="8.5" />
           <path d="M12 8v4" />
           <circle cx="12" cy="16" r=".7" fill="currentColor" stroke="none" />
@@ -46,7 +47,7 @@ const DashboardIcon = ({ name }) => {
 
     case "failed":
       return (
-        <svg {...common}>
+        <svg {...COMMON_SVG_PROPS}>
           <circle cx="12" cy="12" r="8.5" />
           <path d="m9 9 6 6" />
           <path d="m15 9-6 6" />
@@ -55,14 +56,14 @@ const DashboardIcon = ({ name }) => {
 
     case "score":
       return (
-        <svg {...common}>
+        <svg {...COMMON_SVG_PROPS}>
           <path d="m12 3 2.6 5.3 5.9.9-4.3 4.2 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.2 5.9-.9L12 3z" />
         </svg>
       );
 
     case "history":
       return (
-        <svg {...common}>
+        <svg {...COMMON_SVG_PROPS}>
           <circle cx="12" cy="12" r="8.5" />
           <path d="M12 7v5l3 2" />
           <path d="M4.5 8.5 3.5 5.5" />
@@ -71,7 +72,7 @@ const DashboardIcon = ({ name }) => {
       );
       case "settings":
       return (
-        <svg {...common}>
+        <svg {...COMMON_SVG_PROPS}>
           <circle cx="12" cy="12" r="3" />
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1.01 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.01-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.7 15.08a1.65 1.65 0 0 0-1.51-1.01H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9.06a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01A1.65 1.65 0 0 0 9.94 3.23V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1.01 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1.01H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1.01z" />
         </svg>
@@ -89,19 +90,19 @@ export default function Panel({ onNewCall, onHistory, onSettings }) {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const loadStats = async () => {
-      try {
-        setLoading(true);
-        setError("");
+    const controller = new AbortController();
 
-        const response = await fetch(
-          `${API_URL}/api/calls/stats`,
-          {
-            headers: {
-              Authorization: `Bearer ${getToken()}`,
-            },
-          }
-        );
+    const loadStats = async () => {
+      setLoading(true);
+      setError("");
+
+      try {
+        const response = await fetch(`${API_URL}/api/calls/stats`, {
+          signal: controller.signal,
+          headers: {
+            Authorization: `Bearer ${getToken()}`,
+          },
+        });
 
         if (!response.ok) {
           throw new Error("No se pudieron cargar las estadísticas.");
@@ -110,17 +111,18 @@ export default function Panel({ onNewCall, onHistory, onSettings }) {
         const data = await response.json();
         setStats(data);
       } catch (err) {
-        console.error("Error al cargar estadísticas:", err);
-        setError(
-          err?.message ||
-            "No se pudieron cargar las estadísticas."
-        );
+        if (err.name !== "AbortError") {
+          console.error("Error al cargar estadísticas:", err);
+          setError(err?.message || "No se pudieron cargar las estadísticas.");
+        }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     };
 
-    loadStats();
+    void loadStats();
+
+    return () => controller.abort();
   }, []);
 
   return (

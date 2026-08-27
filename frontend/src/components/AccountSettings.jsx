@@ -1,4 +1,42 @@
-import { useState } from "react";
+import { useReducer } from "react";
+
+const INITIAL_STATE = {
+  showPasswordForm: false,
+  showCurrentPassword: false,
+  showNewPassword: false,
+  showConfirmPassword: false,
+  form: {
+    current_password: "",
+    new_password: "",
+    confirm_password: "",
+  },
+  message: "",
+  messageType: "info",
+  saving: false,
+};
+
+function reducer(state, action) {
+  switch (action.type) {
+    case "togglePasswordForm":
+      return { ...state, showPasswordForm: !state.showPasswordForm };
+    case "toggleCurrentPassword":
+      return { ...state, showCurrentPassword: !state.showCurrentPassword };
+    case "toggleNewPassword":
+      return { ...state, showNewPassword: !state.showNewPassword };
+    case "toggleConfirmPassword":
+      return { ...state, showConfirmPassword: !state.showConfirmPassword };
+    case "setFormField":
+      return { ...state, form: { ...state.form, [action.name]: action.value } };
+    case "resetForm":
+      return { ...state, form: INITIAL_STATE.form };
+    case "setMessage":
+      return { ...state, message: action.message, messageType: action.messageType || "info" };
+    case "setSaving":
+      return { ...state, saving: action.value };
+    default:
+      return state;
+  }
+}
 import { API_URL } from "../config/api";
 import { getRole, getToken, getUsername } from "../utils/auth";
 
@@ -7,29 +45,13 @@ export default function AccountSettings({ onManageUsers }) {
   const role = getRole();
   const isAdmin = role === "admin";
 
-  const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [state, dispatch] = useReducer(reducer, INITIAL_STATE);
 
-  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
-  const [showNewPassword, setShowNewPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-
-  const [form, setForm] = useState({
-    current_password: "",
-    new_password: "",
-    confirm_password: "",
-  });
-
-  const [message, setMessage] = useState("");
-  const [messageType, setMessageType] = useState("info");
-  const [saving, setSaving] = useState(false);
+  const { showPasswordForm, showCurrentPassword, showNewPassword, showConfirmPassword, form, message, messageType, saving } = state;
 
   const handleChange = (event) => {
     const { name, value } = event.target;
-
-    setForm((current) => ({
-      ...current,
-      [name]: value,
-    }));
+    dispatch({ type: "setFormField", name, value });
   };
 
   const handlePasswordChange = async (event) => {
@@ -50,7 +72,7 @@ export default function AccountSettings({ onManageUsers }) {
     }
 
     try {
-      setSaving(true);
+      dispatch({ type: "setSaving", value: true });
 
       const response = await fetch(
         `${API_URL}/api/auth/password`,
@@ -76,23 +98,13 @@ export default function AccountSettings({ onManageUsers }) {
         );
       }
 
-      setForm({
-        current_password: "",
-        new_password: "",
-        confirm_password: "",
-      });
-
-      setShowPasswordForm(false);
-      setMessageType("success");
-      setMessage("Contraseña actualizada correctamente.");
+      dispatch({ type: "resetForm" });
+      dispatch({ type: "togglePasswordForm" });
+      dispatch({ type: "setMessage", message: "Contraseña actualizada correctamente.", messageType: "success" });
     } catch (error) {
-      setMessageType("danger");
-      setMessage(
-        error?.message ||
-          "No se pudo actualizar la contraseña."
-      );
+      dispatch({ type: "setMessage", message: error?.message || "No se pudo actualizar la contraseña.", messageType: "danger" });
     } finally {
-      setSaving(false);
+      dispatch({ type: "setSaving", value: false });
     }
   };
 

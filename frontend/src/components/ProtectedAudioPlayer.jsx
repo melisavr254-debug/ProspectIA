@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { API_URL } from "../config/api";
 import { getToken } from "../utils/auth";
 
@@ -59,11 +59,14 @@ export default function ProtectedAudioPlayer({
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
+  const mountedRef = useRef(true);
+  const downloadingRef = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
     let objectUrl = "";
-    let cancelled = false;
+
+    mountedRef.current = true;
 
     const loadAudio = async () => {
       setLoading(true);
@@ -74,18 +77,18 @@ export default function ProtectedAudioPlayer({
         const { blob } = await fetchProtectedAudio(streamUrl, controller.signal);
         objectUrl = URL.createObjectURL(blob);
 
-        if (cancelled) {
+        if (!mountedRef.current) {
           URL.revokeObjectURL(objectUrl);
           return;
         }
 
         setAudioUrl(objectUrl);
       } catch (requestError) {
-        if (!cancelled && requestError.name !== "AbortError") {
+        if (mountedRef.current && requestError.name !== "AbortError") {
           setError(requestError.message || "No se pudo cargar el audio.");
         }
       } finally {
-        if (!cancelled) {
+        if (mountedRef.current) {
           setLoading(false);
         }
       }
@@ -94,7 +97,7 @@ export default function ProtectedAudioPlayer({
     void loadAudio();
 
     return () => {
-      cancelled = true;
+      mountedRef.current = false;
       controller.abort();
       if (objectUrl) {
         URL.revokeObjectURL(objectUrl);
@@ -103,10 +106,11 @@ export default function ProtectedAudioPlayer({
   }, [streamUrl]);
 
   const handleDownload = async () => {
-    if (!downloadUrl || downloading) {
+    if (!downloadUrl || downloadingRef.current) {
       return;
     }
 
+    downloadingRef.current = true;
     setDownloading(true);
     setError("");
 
@@ -121,9 +125,12 @@ export default function ProtectedAudioPlayer({
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
     } catch (requestError) {
-      setError(requestError.message || "No se pudo descargar el audio.");
+      if (mountedRef.current) {
+        setError(requestError.message || "No se pudo descargar el audio.");
+      }
     } finally {
-      setDownloading(false);
+      downloadingRef.current = false;
+      if (mountedRef.current) setDownloading(false);
     }
   };
 

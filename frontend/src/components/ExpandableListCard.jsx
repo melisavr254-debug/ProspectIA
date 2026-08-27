@@ -94,7 +94,7 @@ export default function ExpandableListCard({
               return (
                 <article
                   className="flag-detail-item"
-                  key={`${sectionKey}-${code || index}`}
+                  key={`${sectionKey}-${code || item?.id || item?.slug || JSON.stringify(item)}`}
                 >
                   <div className="flag-detail-header">
                     <span className="flag-detail-code">

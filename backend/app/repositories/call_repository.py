@@ -138,17 +138,33 @@ class CallRepository:
 
                 return cursor.fetchone()
 
-    def get_analysis_context(self, call_id: int):
+    def get_analysis_context(
+        self,
+        call_id: int,
+        user_id: int | None = None,
+    ):
         with get_connection() as conn:
             with conn.cursor() as cursor:
-                cursor.execute(
-                    """
-                    SELECT setter, prospect_name, company, phone, call_datetime
-                    FROM calls
-                    WHERE id = %s;
-                    """,
-                    (call_id,),
-                )
+                if user_id is None:
+                    cursor.execute(
+                        """
+                        SELECT setter, prospect_name, company, phone, call_datetime
+                        FROM calls
+                        WHERE id = %s;
+                        """,
+                        (call_id,),
+                    )
+                else:
+                    cursor.execute(
+                        """
+                        SELECT setter, prospect_name, company, phone, call_datetime
+                        FROM calls
+                        WHERE id = %s
+                        AND user_id = %s;
+                        """,
+                        (call_id, user_id),
+                    )
+
                 return cursor.fetchone()
 
     def update_audio(

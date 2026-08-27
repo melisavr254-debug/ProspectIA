@@ -18,7 +18,7 @@ class FakeRepository:
     def update_audio(self, **kwargs):
         return (kwargs["call_id"], kwargs["filename"], kwargs["audio_path"], "transcribed")
 
-    def get_analysis_context(self, call_id):
+    def get_analysis_context(self, call_id, user_id=None):
         return ("Setter", "Prospecto", "Empresa", "+521234567890", datetime.now())
 
     def change_status(self, call_id, status):

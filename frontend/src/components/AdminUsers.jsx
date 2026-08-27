@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { API_URL } from "../config/api";
 import { getToken } from "../utils/auth";
 
@@ -7,6 +7,12 @@ const roleLabels = {
   setter: "Setter",
 };
 
+const CREATION_DATE_FORMATTER = new Intl.DateTimeFormat("es-MX", {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+});
+
 const formatCreationDate = (value) => {
   const date = new Date(value);
 
@@ -14,11 +20,7 @@ const formatCreationDate = (value) => {
     return "—";
   }
 
-  return new Intl.DateTimeFormat("es-MX", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(date);
+  return CREATION_DATE_FORMATTER.format(date);
 };
 
 export default function AdminUsers({ onBack }) {
@@ -26,6 +28,8 @@ export default function AdminUsers({ onBack }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const createInProgressRef = useRef(false);
+  const [isCreating, setIsCreating] = useState(false);
 
   const [form, setForm] = useState({
     username: "",
@@ -33,7 +37,7 @@ export default function AdminUsers({ onBack }) {
     role: "setter",
   });
 
-  const loadUsers = async () => {
+  const loadUsers = async (signal) => {
     try {
       setLoading(true);
       setError("");
@@ -41,6 +45,7 @@ export default function AdminUsers({ onBack }) {
       const response = await fetch(
         `${API_URL}/api/admin/users`,
         {
+          signal,
           headers: {
             Authorization: `Bearer ${getToken()}`,
           },
@@ -57,6 +62,7 @@ export default function AdminUsers({ onBack }) {
 
       setUsers(Array.isArray(data) ? data : []);
     } catch (err) {
+      if (err?.name === "AbortError") return;
       setError(
         err?.message ||
           "No se pudieron cargar los usuarios."
@@ -67,11 +73,15 @@ export default function AdminUsers({ onBack }) {
   };
 
   useEffect(() => {
+    const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      void loadUsers();
+      void loadUsers(controller.signal);
     }, 0);
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, []);
 
   const handleChange = (event) => {
@@ -87,6 +97,10 @@ export default function AdminUsers({ onBack }) {
     event.preventDefault();
 
     setError("");
+
+    if (createInProgressRef.current) return;
+    createInProgressRef.current = true;
+    setIsCreating(true);
 
     try {
       const response = await fetch(
@@ -124,6 +138,10 @@ export default function AdminUsers({ onBack }) {
         err?.message ||
           "No se pudo crear el usuario."
       );
+    }
+    finally {
+      createInProgressRef.current = false;
+      setIsCreating(false);
     }
   };
 
@@ -236,8 +254,9 @@ export default function AdminUsers({ onBack }) {
             <button
               type="submit"
               className="settings-primary-button"
+              disabled={isCreating}
             >
-              Crear usuario
+              {isCreating ? "Creando…" : "Crear usuario"}
             </button>
           </div>
         </form>

@@ -120,6 +120,20 @@ const getCallIdFromPath = (pathname) => {
   return match ? Number(match[1]) : null;
 };
 
+const viewPaths = {
+  panel: "/",
+  "new-call": "/new-call",
+  history: "/history",
+  settings: "/settings",
+  "admin-users": "/admin-users",
+};
+
+function handleLogout() {
+  // Operación atómica: no usa estado del componente
+  logout();
+  window.location.reload();
+}
+
 function App() {
 
   const [state, dispatch] = useReducer(
@@ -145,14 +159,6 @@ function App() {
   } = state;
 
 
-const viewPaths = {
-  panel: "/",
-  "new-call": "/new-call",
-  history: "/history",
-  settings: "/settings",
-  "admin-users": "/admin-users",
-};
-
 const navigateTo = (view, { replace = false } = {}) => {
   const path = viewPaths[view] || "/";
 
@@ -170,9 +176,7 @@ const navigateTo = (view, { replace = false } = {}) => {
   });
 };
 
-const [authenticated, setAuthenticated] = useState(
-  isAuthenticated()
-);
+const [authenticated, setAuthenticated] = useState(() => isAuthenticated());
 
 const username = getUsername();
 const role = getRole();
@@ -180,14 +184,12 @@ const isAdmin = role === "admin";
 
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [isRetryingAnalysis, setIsRetryingAnalysis] = useState(false);
+  const isRetryingAnalysisRef = useRef(false);
 
 const userMenuRef = useRef(null);
-
-const handleLogout = () => {
-  logout();
-
-  window.location.reload();
-};
+const selectingCallRef = useRef(false);
+const copyInProgressRef = useRef(false);
+const downloadInProgressRef = useRef(false);
 
 useEffect(() => {
   const handleClickOutside = (event) => {
@@ -247,6 +249,8 @@ const handleNewCall = () => {
   };
 
   const handleCopySummary = async () => {
+    if (copyInProgressRef.current) return;
+    copyInProgressRef.current = true;
     const crmSummaryBase = crmSummaryText
       .replace(/\n(?:PRÓXIMA ACCIÓN SUGERIDA|PRÓXIMA ACCIÓN)\s*[\s\S]*$/i, "")
       .trim();
@@ -271,6 +275,7 @@ const handleNewCall = () => {
 
     window.setTimeout(() => {
       dispatch({ type: "copyStatus", value: "" });
+      copyInProgressRef.current = false;
     }, 2500);
   };
 
@@ -280,12 +285,15 @@ const handleNewCall = () => {
       return;
     }
 
+    if (downloadInProgressRef.current) return;
+    downloadInProgressRef.current = true;
+
     try {
       const response = await fetch(`${API_URL}${transcriptionUrl}`, {
-      headers: {
-      Authorization: `Bearer ${getToken()}`,
-      },
-    });
+        headers: {
+          Authorization: `Bearer ${getToken()}`,
+        },
+      });
       if (!response.ok) {
         throw new Error("No se pudo descargar la transcripción.");
       }
@@ -316,14 +324,16 @@ const handleNewCall = () => {
 
     window.setTimeout(() => {
       dispatch({ type: "copyStatus", value: "" });
+      downloadInProgressRef.current = false;
     }, 2500);
   };
 
   const handleRetryAnalysis = async () => {
-    if (!currentCall?.id || isRetryingAnalysis) {
+    if (!currentCall?.id || isRetryingAnalysisRef.current) {
       return;
     }
 
+    isRetryingAnalysisRef.current = true;
     setIsRetryingAnalysis(true);
     dispatch({ type: "copyStatus", value: "Reintentando el análisis…" });
 
@@ -361,6 +371,7 @@ const handleNewCall = () => {
       });
     } finally {
       setIsRetryingAnalysis(false);
+      isRetryingAnalysisRef.current = false;
     }
   };
 
@@ -368,9 +379,13 @@ const handleNewCall = () => {
     dispatch({ type: "callCreated", call });
   };
 
-const handleSelectCall = async (callId) => {
+const handleSelectCall = async (callId, signal) => {
+  if (selectingCallRef.current) return;
+  selectingCallRef.current = true;
+
   try {
     const response = await fetch(`${API_URL}/api/calls/${callId}`, {
+      signal,
       headers: {
         Authorization: `Bearer ${getToken()}`,
       },
@@ -380,13 +395,13 @@ const handleSelectCall = async (callId) => {
       throw new Error("No se pudo cargar la llamada.");
     }
 
-const callDetail = await response.json();
+    const callDetail = await response.json();
 
-window.history.pushState(
-  {},
-  "",
-  `/history/${callId}`
-);
+    if (signal && signal.aborted) {
+      return;
+    }
+
+    window.history.pushState({}, "", `/history/${callId}`);
 
     dispatch({
       type: "historyCallSelected",
@@ -401,23 +416,28 @@ window.history.pushState(
           diagnosis: callDetail.ai_diagnosis,
           ai_json: callDetail.ai_json,
         },
-        transcription_download_url:
-          `/api/calls/${callId}/transcription/download`,
+        transcription_download_url: `/api/calls/${callId}/transcription/download`,
       },
     });
   } catch (error) {
+    if (error.name === "AbortError") return;
     console.error("Error al cargar la llamada:", error);
+  } finally {
+    selectingCallRef.current = false;
   }
 };
 
 useEffect(() => {
+  const controller = new AbortController();
   const callId = getCallIdFromPath(window.location.pathname);
 
   if (!callId) {
-    return;
+    return () => controller.abort();
   }
 
-  void handleSelectCall(callId);
+  void handleSelectCall(callId, controller.signal);
+
+  return () => controller.abort();
 }, []);
 
   const handleProcessingStarted = () => {
@@ -975,12 +995,7 @@ useEffect(() => {
                             <button
                               type="button"
                               className="completed-call-primary"
-                              onClick={() =>
-                                dispatch({
-                                  type: "resetCall",
-                                  view: "new-call",
-                                })
-                              }
+                              onClick={handleNewCall}
                             >
                               Nueva llamada
                             </button>
@@ -988,12 +1003,10 @@ useEffect(() => {
                             <button
                               type="button"
                               className="completed-call-secondary"
-                              onClick={() =>
-                                dispatch({
-                                  type: "resetCall",
-                                  view: "history",
-                                })
-                              }
+                              onClick={() => {
+                                dispatch({ type: "resetCall", view: "history" });
+                                navigateTo("history");
+                              }}
                             >
                               Ver historial
                             </button>

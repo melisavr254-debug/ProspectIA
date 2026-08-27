@@ -16,7 +16,7 @@ from app.security.rate_limit import (
 )
 
 
-def test_settings() -> RateLimitSettings:
+def make_test_settings() -> RateLimitSettings:
     return RateLimitSettings(
         default=RateLimitRule("default", requests=2, window_seconds=60),
         authentication=RateLimitRule("authentication", requests=1, window_seconds=60),
@@ -82,7 +82,7 @@ class RateLimitTests(unittest.TestCase):
         self.assertTrue(limiter.check_and_record(("test:ip:127.0.0.1",), rule, now=10)[0])
 
     def test_middleware_limits_every_path_and_returns_standard_headers(self) -> None:
-        app = RateLimitMiddleware(successful_endpoint, settings=test_settings())
+        app = RateLimitMiddleware(successful_endpoint, settings=make_test_settings())
 
         first = asyncio.run(request(app, "/resource", headers={"X-Forwarded-For": "203.0.113.10"}))
         second = asyncio.run(request(app, "/resource", headers={"X-Forwarded-For": "198.51.100.20"}))
@@ -98,7 +98,7 @@ class RateLimitTests(unittest.TestCase):
         self.assertGreaterEqual(int(blocked_headers[b"retry-after"]), 1)
 
     def test_authentication_and_audio_routes_use_stricter_rules(self) -> None:
-        app = RateLimitMiddleware(successful_endpoint, settings=test_settings())
+        app = RateLimitMiddleware(successful_endpoint, settings=make_test_settings())
 
         self.assertEqual(asyncio.run(request(app, "/api/auth/login", "POST"))["status"], 200)
         self.assertEqual(asyncio.run(request(app, "/api/auth/login", "POST"))["status"], 429)
