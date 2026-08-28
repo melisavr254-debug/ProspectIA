@@ -1,0 +1,95 @@
+services:
+
+  db:
+    image: postgres:17
+    container_name: prospectia-db
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    ports:
+      - "5433:5432"
+
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+
+    image: prospectia-backend
+    container_name: prospectia-backend
+    restart: unless-stopped
+
+    depends_on:
+      - db
+
+    environment:
+      APP_NAME: ProspectIA
+
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+
+      AI_PROVIDER: ${AI_PROVIDER}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL}
+      OPENROUTER_URL: ${OPENROUTER_URL}
+      OPENROUTER_TIMEOUT: ${OPENROUTER_TIMEOUT}
+
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      JWT_ALGORITHM: ${JWT_ALGORITHM}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES}
+
+      CORS_ORIGINS: ${CORS_ORIGINS}
+
+      AUDIO_STORAGE_PATH: /app/storage/audios
+      TRANSCRIPTION_STORAGE_PATH: /app/storage/transcriptions
+      SUMMARY_STORAGE_PATH: /app/storage/summaries
+
+    volumes:
+      - ./backend/app:/app/app
+      - ./storage:/app/storage
+
+    ports:
+      - "8000:8000"
+
+    command:
+      - uvicorn
+      - app.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --reload
+
+
+  frontend:
+    image: node:22
+    container_name: prospectia-frontend
+    restart: unless-stopped
+
+    working_dir: /app
+
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+
+    ports:
+      - "5173:5173"
+
+    environment:
+      VITE_API_URL: http://localhost:8000
+
+    command:
+      - sh
+      - -c
+      - npm install && npm run dev -- --host 0.0.0.0
+
+
+volumes:
+  postgres_data:
+  frontend_node_modules:

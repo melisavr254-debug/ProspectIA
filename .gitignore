@@ -16,3 +16,5 @@ storage/summaries/*
 !storage/audios/.gitkeep
 !storage/transcriptions/.gitkeep
 !storage/summaries/.gitkeep
+prospectia_backup_docker_preparacion.dump
+prospectia_backup_pre_produccion.sql
