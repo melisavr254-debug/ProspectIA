@@ -1,5 +1,6 @@
 import logging
 import json
+import time
 from typing import Any
 
 import httpx
@@ -22,10 +23,26 @@ class OpenRouterResponseError(RuntimeError):
     """Raised when OpenRouter does not return a usable completion."""
 
 
+class OpenRouterTruncatedResponseError(OpenRouterResponseError):
+    """Raised when OpenRouter cuts the response off before it finishes.
+
+    finish_reason == 'length' means the model ran out of its output-token
+    budget mid-generation (whether it was mid tool-call arguments or mid
+    free text). The payload is guaranteed to be incomplete, so there is no
+    point trying to parse it as JSON — the caller should retry instead.
+    """
+
+
 class OpenRouterProvider:
     """Sends one prompt to OpenRouter and returns the model response text."""
 
     ANALYSIS_TOOL_NAME = "submit_call_analysis"
+    # OpenRouter routes the same model across different backing providers,
+    # so even with temperature=0 a request can occasionally come back
+    # truncated or ignoring the forced tool_choice. Retrying the same
+    # request is usually enough to land on a provider instance that
+    # completes normally.
+    MAX_TRUNCATION_RETRIES = 2
 
     def __init__(
         self,
@@ -43,20 +60,41 @@ class OpenRouterProvider:
         self._client = client
 
     def analyze(self, prompt: str) -> str:
-        """Return a structured analysis from a single OpenRouter completion."""
+        """Return a structured analysis from an OpenRouter completion.
+
+        Retries automatically when OpenRouter truncates the response
+        (finish_reason == 'length'), since that failure has proven to be
+        non-deterministic across otherwise-identical requests.
+        """
         if not prompt or not prompt.strip():
             raise ValueError("El prompt no puede estar vacío")
 
         self._validate_settings()
         payload = self._build_payload(prompt)
 
-        if self._client:
-            response = self._post(self._client, payload)
-        else:
-            with httpx.Client(timeout=self.timeout) as client:
-                response = self._post(client, payload)
+        last_error: OpenRouterTruncatedResponseError | None = None
+        for attempt in range(1, self.MAX_TRUNCATION_RETRIES + 2):
+            if self._client:
+                response = self._post(self._client, payload)
+            else:
+                with httpx.Client(timeout=self.timeout) as client:
+                    response = self._post(client, payload)
 
-        return self._extract_content(response)
+            try:
+                return self._extract_content(response)
+            except OpenRouterTruncatedResponseError as exc:
+                last_error = exc
+                logger.warning(
+                    "Respuesta truncada por OpenRouter (intento %s/%s); reintentando.",
+                    attempt,
+                    self.MAX_TRUNCATION_RETRIES + 1,
+                )
+                if attempt <= self.MAX_TRUNCATION_RETRIES:
+                    time.sleep(1)
+                continue
+
+        assert last_error is not None
+        raise last_error
 
     def _build_payload(self, prompt: str) -> dict[str, Any]:
         """Build an OpenRouter request that requires structured tool arguments.
@@ -99,7 +137,7 @@ class OpenRouterProvider:
             },
             "parallel_tool_calls": False,
             "temperature": 0,
-            "max_tokens": 20000,
+            "max_tokens": 28000,
             "reasoning": {"exclude": True},
         }
 
@@ -302,18 +340,35 @@ class OpenRouterProvider:
                 )
 
             choice = choices[0]
+            finish_reason = choice.get("finish_reason")
 
             logger.warning(
                 "OpenRouter finish_reason=%r",
-                choice.get("finish_reason"),
+                finish_reason,
             )
 
             message = choice.get("message") or {}
             tool_calls = message.get("tool_calls")
+            content = message.get("content")
+
+            if finish_reason == "length":
+                # La respuesta se cortó antes de terminar. Puede haber
+                # tool_calls o content parciales, pero ambos están
+                # incompletos por definición: no vale la pena intentar
+                # parsearlos, hay que reintentar la solicitud completa.
+                logger.warning(
+                    "OpenRouter truncó la respuesta por límite de tokens "
+                    "(tool_calls_presentes=%s, content_length=%s)",
+                    bool(tool_calls),
+                    len(content) if isinstance(content, str) else None,
+                )
+                raise OpenRouterTruncatedResponseError(
+                    "OpenRouter truncó la respuesta antes de completarla "
+                    "(finish_reason='length')"
+                )
+
             if tool_calls:
                 return self._extract_analysis_from_tool_calls(tool_calls)
-
-            content = message.get("content")
 
             logger.warning(
                 "OpenRouter no devolvió una llamada estructurada "
