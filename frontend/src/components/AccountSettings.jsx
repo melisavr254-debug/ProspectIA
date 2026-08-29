@@ -55,19 +55,29 @@ export default function AccountSettings({ onManageUsers }) {
   };
 
   const handlePasswordChange = async (event) => {
-    event.preventDefault();
+  event.preventDefault();
 
-    setMessage("");
+  dispatch({
+    type: "setMessage",
+    message: "",
+    messageType: "info",
+  });
 
     if (form.new_password !== form.confirm_password) {
-      setMessageType("danger");
-      setMessage("Las nuevas contraseñas no coinciden.");
+      dispatch({
+        type: "setMessage",
+        message: "Las nuevas contraseñas no coinciden.",
+        messageType: "danger",
+      });
       return;
     }
 
     if (form.new_password.length < 12) {
-      setMessageType("danger");
-      setMessage("La nueva contraseña debe tener al menos 12 caracteres.");
+      dispatch({
+        type: "setMessage",
+        message: "La nueva contraseña debe tener al menos 12 caracteres.",
+        messageType: "danger",
+      });
       return;
     }
 
@@ -187,7 +197,7 @@ export default function AccountSettings({ onManageUsers }) {
             type="button"
             className="settings-primary-button"
             onClick={() =>
-              setShowPasswordForm((value) => !value)
+              dispatch({ type: "togglePasswordForm" })
             }
           >
             {showPasswordForm
@@ -223,7 +233,7 @@ export default function AccountSettings({ onManageUsers }) {
                   type="button"
                   className="password-toggle"
                   onClick={() =>
-                    setShowCurrentPassword((current) => !current)
+                    dispatch({ type: "toggleCurrentPassword" })
                   }
                   aria-label={
                     showCurrentPassword
@@ -299,7 +309,7 @@ export default function AccountSettings({ onManageUsers }) {
                   type="button"
                   className="password-toggle"
                   onClick={() =>
-                    setShowNewPassword((current) => !current)
+                    dispatch({ type: "toggleNewPassword" })
                   }
                   aria-label={
                     showNewPassword
@@ -352,7 +362,7 @@ export default function AccountSettings({ onManageUsers }) {
                   type="button"
                   className="password-toggle"
                   onClick={() =>
-                    setShowConfirmPassword((current) => !current)
+                    dispatch({ type: "toggleConfirmPassword" })
                   }
                   aria-label={
                     showConfirmPassword

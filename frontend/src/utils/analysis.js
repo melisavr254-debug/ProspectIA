@@ -106,7 +106,7 @@ const diagnosisLabel = !isEvaluable
     summaryGeneralText,
     crmSummaryText,
     nextActionText,
-    executiveSummaryText: summaryGeneralText || crmSummaryText,
+    executiveSummaryText: summaryGeneralText,
     evaluatedQuestions,
     filterScores,
     greenFlags: Array.isArray(diagnosisInfo.green_flags) ? diagnosisInfo.green_flags : [],

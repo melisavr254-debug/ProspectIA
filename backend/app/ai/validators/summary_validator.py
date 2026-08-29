@@ -156,48 +156,65 @@ class SummaryValidator:
     @classmethod
     def _normalize_crm_summary(cls, payload: dict[str, Any]) -> None:
         summary = payload.get("resumen_para_crm")
+
         if not isinstance(summary, str):
             summary = ""
 
         if cls._should_keep_existing_crm_summary(summary):
             return
 
-        if cls._looks_like_malformed_crm_summary(summary):
-            payload["resumen_para_crm"] = cls._build_crm_summary(payload)
+        payload["resumen_para_crm"] = cls._build_crm_summary(payload)
 
     @staticmethod
     def _should_keep_existing_crm_summary(summary: str) -> bool:
-        if not summary or not isinstance(summary, str):
+        if not isinstance(summary, str):
             return False
 
         normalized = summary.strip()
+
         if not normalized:
             return False
 
-        if "DATOS DE IDENTIFICACIÓN" in normalized and "DIAGNÓSTICO DEL PROSPECTO" in normalized:
-            return True
+        malformed_markers = (
+            "DATOS DE IDENTIFICACIÓNn",
+            "DATOS DE IDENTIFICACIÓN\\n",
+            "DIAGNÓSTICO DEL PROSPECTOn",
+            "DIAGNÓSTICO DEL PROSPECTO\\n",
+        )
 
-        if "DATOS DE IDENTIFICACIÓN\nFecha de llamada:" in normalized:
-            return True
+        if any(marker in normalized for marker in malformed_markers):
+            return False
 
-        if "DATOS DE IDENTIFICACIÓN\r\nFecha de llamada:" in normalized:
-            return True
+        
+        if "DATOS DE IDENTIFICACIÓN" in normalized:
+            if (
+                "DATOS DE IDENTIFICACIÓNFecha de llamada:" in normalized
+                or "DATOS DE IDENTIFICACIÓNHora de inicio:" in normalized
+            ):
+                return False
 
-        return False
-
+            if "DIAGNÓSTICO DEL PROSPECTO" in normalized:
+                return "\n" in normalized or "\r\n" in normalized
+            
+        return True
+    
     @staticmethod
     def _looks_like_malformed_crm_summary(summary: str) -> bool:
         if not summary or not isinstance(summary, str):
             return False
 
         normalized = summary.strip()
+
         if "DATOS DE IDENTIFICACIÓN" not in normalized:
             return False
 
         if "DIAGNÓSTICO DEL PROSPECTO" in normalized and "\n" in normalized:
             return False
 
-        return "DATOS DE IDENTIFICACIÓNFecha de llamada:" in normalized or "DATOS DE IDENTIFICACIÓNHora de inicio:" in normalized
+        return (
+            "DATOS DE IDENTIFICACIÓNFecha de llamada:" in normalized
+                or "DATOS DE IDENTIFICACIÓNHora de inicio:" in normalized
+            )
 
     @staticmethod
     def _text_or_placeholder(value: Any, fallback: str) -> str:

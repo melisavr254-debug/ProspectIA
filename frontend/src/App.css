@@ -3602,6 +3602,35 @@ textarea {
 .user-form-actions {
   display: flex;
   justify-content: flex-end;
+  gap: 10px;
+}
+
+.settings-secondary-button {
+  border: 1px solid #cbd5e1;
+  border-radius: 11px;
+  padding: 11px 17px;
+  background: #ffffff;
+  color: #475569;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.18s ease,
+    border-color 0.18s ease;
+}
+
+.settings-secondary-button:hover {
+  transform: translateY(-2px);
+  border-color: #94a3b8;
+  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.08);
+}
+
+.settings-secondary-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
 }
 
 .settings-error {
@@ -3625,7 +3654,7 @@ textarea {
 .users-table-header,
 .users-table-row {
   display: grid;
-  grid-template-columns: 2fr 1.2fr 1.2fr 1fr;
+  grid-template-columns: 2fr 1.2fr 1.2fr 1fr 1.5fr;
   align-items: center;
   gap: 16px;
   padding: 15px 18px;
@@ -3700,6 +3729,49 @@ textarea {
   background: currentColor;
 }
 
+.user-reset-button {
+  border: none;
+  background: transparent;
+  color: #0b7183;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 7px 10px;
+  border-radius: 8px;
+  text-align: left;
+}
+
+.user-reset-button:hover {
+  background: #eaf5f7;
+}
+
+.user-current-label {
+  color: #94a3b8;
+  font-size: 13px;
+}
+
+.user-reset-form {
+  padding: 20px;
+  border-top: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.user-reset-title {
+  margin-bottom: 16px;
+  color: #334155;
+  font-size: 14px;
+}
+
+.user-reset-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.user-reset-form .user-form-actions {
+  margin-top: 16px;
+}
+
 .users-table-state {
   padding: 28px;
   text-align: center;
@@ -3729,6 +3801,15 @@ textarea {
   .user-created {
     font-size: 12px;
   }
+
+  .user-reset-fields {
+  grid-template-columns: 1fr;
+}
+
+.user-reset-button {
+  text-align: left;
+  justify-self: start;
+}
 
   .settings-section-header {
     flex-direction: column;

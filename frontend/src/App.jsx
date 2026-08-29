@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from "react";
+import {useLocation,useNavigate,useParams,} from "react-router-dom";
 import Sidebar from "./components/Sidebar";
 import Panel from "./components/Panel";
 import WorkflowPanel from "./components/WorkflowPanel";
@@ -115,10 +116,7 @@ function appReducer(state, action) {
   return { ...state, [action.type]: action.value };
 }
 
-const getCallIdFromPath = (pathname) => {
-  const match = pathname.match(/^\/history\/(\d+)$/);
-  return match ? Number(match[1]) : null;
-};
+
 
 const viewPaths = {
   panel: "/",
@@ -135,6 +133,10 @@ function handleLogout() {
 }
 
 function App() {
+
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { callId } = useParams();
 
   const [state, dispatch] = useReducer(
   appReducer,
@@ -160,19 +162,31 @@ function App() {
 
 
 const navigateTo = (view, { replace = false } = {}) => {
-  const path = viewPaths[view] || "/";
+  const paths = {
+    panel: "/panel",
+    history: "/history",
+    settings: "/settings",
+    "admin-users": "/admin-users",
+    "new-call": "/new-call",
+  };
 
-  if (window.location.pathname !== path) {
-    if (replace) {
-      window.history.replaceState({}, "", path);
-    } else {
-      window.history.pushState({}, "", path);
-    }
+  const path = paths[view];
+
+  if (!path) {
+    console.warn("Vista no reconocida:", view);
+    return;
   }
+
+  navigate(path, { replace });
 
   dispatch({
     type: "activeView",
     value: view,
+  });
+
+  dispatch({
+    type: "sidebarOpen",
+    value: false,
   });
 };
 
@@ -215,21 +229,22 @@ useEffect(() => {
 }, []);
 
 useEffect(() => {
-  const handlePopState = () => {
-    const view = getViewFromPath(window.location.pathname);
+  const view = getViewFromPath(location.pathname);
 
+  dispatch({
+    type: "activeView",
+    value: view,
+  });
+}, [location.pathname]);
+
+useEffect(() => {
+  if (location.pathname === "/history") {
     dispatch({
-      type: "activeView",
-      value: view,
+      type: "resetCall",
+      view: "history",
     });
-  };
-
-  window.addEventListener("popstate", handlePopState);
-
-  return () => {
-    window.removeEventListener("popstate", handlePopState);
-  };
-}, []);
+  }
+}, [location.pathname]);
 
 const analysisResultRef = useRef(null);
 const handleNewCall = () => {
@@ -239,8 +254,8 @@ const handleNewCall = () => {
 
   dispatch({ type: "resetCall", view: "new-call" });
 
-  if (window.location.pathname !== "/new-call") {
-    window.history.pushState({}, "", "/new-call");
+  if (location.pathname !== "/new-call") {
+    navigate("/new-call");
   }
 };
 
@@ -379,9 +394,12 @@ const handleNewCall = () => {
     dispatch({ type: "callCreated", call });
   };
 
-const handleSelectCall = async (callId, signal) => {
+const handleSelectCall = async (callId,signal,shouldNavigate = true,useSelectionGuard = true) => {
+  
+  if (useSelectionGuard) {
   if (selectingCallRef.current) return;
   selectingCallRef.current = true;
+}
 
   try {
     const response = await fetch(`${API_URL}/api/calls/${callId}`, {
@@ -401,7 +419,9 @@ const handleSelectCall = async (callId, signal) => {
       return;
     }
 
-    window.history.pushState({}, "", `/history/${callId}`);
+    if (shouldNavigate) {
+      navigate(`/history/${callId}`);
+    }
 
     dispatch({
       type: "historyCallSelected",
@@ -423,22 +443,21 @@ const handleSelectCall = async (callId, signal) => {
     if (error.name === "AbortError") return;
     console.error("Error al cargar la llamada:", error);
   } finally {
-    selectingCallRef.current = false;
-  }
+  selectingCallRef.current = false;
+}
 };
 
 useEffect(() => {
   const controller = new AbortController();
-  const callId = getCallIdFromPath(window.location.pathname);
 
   if (!callId) {
     return () => controller.abort();
   }
 
-  void handleSelectCall(callId, controller.signal);
+  void handleSelectCall(callId,controller.signal,false,false);
 
   return () => controller.abort();
-}, []);
+}, [callId]);
 
   const handleProcessingStarted = () => {
     dispatch({ type: "processingStarted" });
@@ -485,10 +504,24 @@ useEffect(() => {
     ? "Resumen para CRM"
     : "Resumen";
 
+  
+  const handleLogin = () => {
+    dispatch({
+      type: "resetCall",
+      view: "panel",
+    });
+
+    setAuthenticated(true);
+
+    navigate("/panel", {
+      replace: true,
+    });
+  };  
+
   if (!authenticated) {
   return (
     <Login
-      onLogin={() => setAuthenticated(true)}
+      onLogin={handleLogin}
     />
   );
 }
@@ -502,10 +535,7 @@ useEffect(() => {
         onNavigate={(view) => {
           if (view === "new-call") {
             dispatch({ type: "resetCall", view: "new-call" });
-
-            if (window.location.pathname !== "/new-call") {
-              window.history.pushState({}, "", "/new-call");
-            }
+            navigate("/new-call");
           } else {
             navigateTo(view);
           }
@@ -580,7 +610,7 @@ useEffect(() => {
             )}
 
 
-            {activeView === "history" && !isHistoryView && (
+            {activeView === "history" && !callId && (
               <CallHistory onSelectCall={handleSelectCall} />
             )}
 
@@ -600,8 +630,10 @@ useEffect(() => {
               <CallRegister onCallCreated={handleCallCreated} />
             )}
 
-            {((activeView === "new-call" && currentCall && !isHistoryView) ||
-              (activeView === "history" && currentCall && isHistoryView)) && (
+            {(
+              (activeView === "new-call" && currentCall && !callId) ||
+              (activeView === "history" && currentCall && callId)
+            ) && (
               <>
                 {activeView === "history" && isHistoryView && (
                   <button
@@ -612,7 +644,7 @@ useEffect(() => {
                         type: "resetCall",
                         view: "history",
                       });
-                      navigateTo("history");
+                      navigate("/history");
                     }}
                   >
                     Volver al historial
