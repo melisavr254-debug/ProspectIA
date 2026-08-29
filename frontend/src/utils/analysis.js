@@ -79,7 +79,21 @@ const diagnosisLabel = !isEvaluable
                 ? "Dudoso"
                 : "No es Fit";
   const summaryGeneralText = aiJson.resumen_general?.trim() || aiJson.resumen_ejecutivo?.trim() || "";
-  const crmSummaryText = analysisResult?.summary?.crm_summary?.trim() || aiJson.resumen_para_crm?.trim() || "";
+  const rawCrm = analysisResult?.summary?.crm_summary?.trim() || aiJson.resumen_para_crm?.trim() || "";
+  // Normalizar posibles duplicados completos concatenados por el backend o la IA.
+  const normalizeCrm = (text) => {
+    if (!text) return "";
+    const trimmed = text.trim();
+    const header = "DATOS DE IDENTIFICACIÓN";
+    const secondHeaderIndex = trimmed.indexOf(header, header.length);
+    if (secondHeaderIndex > 0) {
+      const first = trimmed.slice(0, secondHeaderIndex).trim();
+      const second = trimmed.slice(secondHeaderIndex).trim();
+      if (first === second) return first;
+    }
+    return trimmed;
+  };
+  const crmSummaryText = normalizeCrm(rawCrm);
   const nextActionText = aiJson.proxima_accion?.trim() || aiJson.proxima_accion_sugerida?.trim() || "";
   const evaluatedQuestions = Array.isArray(aiJson.preguntas_evaluadas) ? aiJson.preguntas_evaluadas : [];
   const filterScores = FILTER_DEFINITIONS.map((filterName) => {
@@ -97,6 +111,11 @@ const diagnosisLabel = !isEvaluable
   const questionsDone = typeof setterRating.preguntas_realizadas === "number" ? setterRating.preguntas_realizadas : null;
   const questionsPartial = typeof setterRating.preguntas_abordadas_parcialmente === "number" ? setterRating.preguntas_abordadas_parcialmente : null;
 
+  // Evitar mostrar el mismo texto dos veces: si `crmSummaryText` ya contiene
+  // el `summaryGeneralText`, no exponerlo como `executiveSummaryText`.
+  const _exec = summaryGeneralText || "";
+  const executiveSummaryText = _exec && crmSummaryText && crmSummaryText.includes(_exec) ? "" : _exec;
+
   return {
     aiJson,
     diagnosisInfo,
@@ -106,7 +125,7 @@ const diagnosisLabel = !isEvaluable
     summaryGeneralText,
     crmSummaryText,
     nextActionText,
-    executiveSummaryText: summaryGeneralText,
+    executiveSummaryText,
     evaluatedQuestions,
     filterScores,
     greenFlags: Array.isArray(diagnosisInfo.green_flags) ? diagnosisInfo.green_flags : [],

@@ -13,8 +13,10 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
+    # Bound to localhost only: reachable for admin access via SSH tunnel,
+    # never exposed to the public internet.
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
 
 
   backend:
@@ -51,45 +53,32 @@ services:
       SUMMARY_STORAGE_PATH: /app/storage/summaries
 
     volumes:
-      - ./backend/app:/app/app
       - ./storage:/app/storage
 
-    ports:
-      - "8000:8000"
-
-    command:
-      - uvicorn
-      - app.main:app
-      - --host
-      - 0.0.0.0
-      - --port
+    # Not published to the host: only the frontend's nginx reaches it,
+    # over the internal Compose network, and proxies /api/* to it.
+    expose:
       - "8000"
-      - --reload
 
 
   frontend:
-    image: node:22
+    build:
+      context: ./frontend
+      args:
+        # "" = call the API on the same origin (nginx proxies /api/* to
+        # the backend service, see frontend/nginx.conf).
+        VITE_API_URL: ""
+
+    image: prospectia-frontend
     container_name: prospectia-frontend
     restart: unless-stopped
 
-    working_dir: /app
-
-    volumes:
-      - ./frontend:/app
-      - frontend_node_modules:/app/node_modules
+    depends_on:
+      - backend
 
     ports:
-      - "5173:5173"
-
-    environment:
-      VITE_API_URL: http://localhost:8000
-
-    command:
-      - sh
-      - -c
-      - npm install && npm run dev -- --host 0.0.0.0
+      - "80:80"
 
 
 volumes:
   postgres_data:
-  frontend_node_modules:

@@ -163,6 +163,8 @@ class SummaryValidator:
         if not isinstance(summary, str):
             summary = ""
 
+        summary = cls._collapse_duplicated_crm_summary(summary)
+
         if cls._should_keep_existing_crm_summary(summary):
             payload["resumen_para_crm"] = summary.strip()
             return
@@ -170,6 +172,29 @@ class SummaryValidator:
         # Si está vacío o tiene formato claramente defectuoso,
         # reconstruirlo desde la estructura validada.
         payload["resumen_para_crm"] = cls._build_crm_summary(payload)
+
+    @staticmethod
+    def _collapse_duplicated_crm_summary(summary: str) -> str:
+        """Collapse a resumen_para_crm the model repeated twice back to back.
+
+        Some OpenRouter-backed models occasionally emit the full CRM summary
+        text twice inside the same string field. Detect an exact duplicate
+        (split at the second "DATOS DE IDENTIFICACIÓN" header) and keep only
+        the first copy so duplicated content never reaches persistence.
+        """
+        if not summary:
+            return summary
+
+        trimmed = summary.strip()
+        header = "DATOS DE IDENTIFICACIÓN"
+        second_header_index = trimmed.find(header, len(header))
+        if second_header_index > 0:
+            first_half = trimmed[:second_header_index].strip()
+            second_half = trimmed[second_header_index:].strip()
+            if first_half and first_half == second_half:
+                return first_half
+
+        return trimmed
 
     @staticmethod
     def _should_keep_existing_crm_summary(summary: str) -> bool:

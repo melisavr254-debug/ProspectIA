@@ -233,6 +233,48 @@ class SummaryValidatorTests(unittest.TestCase):
         self.assertIn("PRÓXIMA ACCIÓN SUGERIDA", result["resumen_para_crm"])
         self.assertIn("RED FLAGS", result["resumen_para_crm"])
 
+    def test_validate_collapses_crm_summary_duplicated_by_the_model(self) -> None:
+        validator = SummaryValidator()
+        single_copy = (
+            "DATOS DE IDENTIFICACIÓN\n"
+            "Setter: Melisa | Prospecto: Melisa | Empresa: N/A\n"
+            "Teléfono: +522331191530 | Fecha: 06/08/2026 | Hora: 17:14 | Duración: 00:15\n\n"
+            "DIAGNÓSTICO DEL PROSPECTO\n"
+            "Información insuficiente – Llamada no evaluable."
+        )
+        analysis_payload = {
+            "datos_identificacion": {
+                "setter": "Melisa",
+                "prospecto": "Melisa",
+                "empresa": "N/A",
+                "telefono": "+522331191530",
+                "fecha_llamada": "06/08/2026",
+                "hora_inicio": "17:14",
+                "duracion_aproximada": "00:15",
+            },
+            "diagnostico_prospecto": {
+                "llamada_evaluable": False,
+                "motivo_no_evaluable": "La transcripción no contiene información suficiente.",
+                "puntuacion_total": 0,
+                "total_preguntas": 15,
+                "diagnostico": "Información insuficiente – Llamada no evaluable",
+                "interpretacion": "",
+                "green_flags": [],
+                "red_flags": [],
+                "preguntas_no_realizadas": [],
+                "informacion_insuficiente": [],
+            },
+            "puntuacion_por_filtro": [],
+            "preguntas_evaluadas": [],
+            "resumen_general": "",
+            "proxima_accion_sugerida": "",
+            "resumen_para_crm": f"{single_copy}\n\n{single_copy}",
+        }
+
+        result = validator.validate(analysis_payload)
+
+        self.assertEqual(result["resumen_para_crm"], single_copy)
+
 
 if __name__ == "__main__":
     unittest.main()
