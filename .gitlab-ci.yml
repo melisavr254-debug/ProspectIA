@@ -1,3 +1,20 @@
+# Pipeline desactivado temporalmente: el único runner registrado
+# ("oficina") corre en modo shell sobre un host cuya red/pip/node están
+# rotos de formas que no se pueden arreglar desde este archivo (ver
+# historial de commits de este archivo para el detalle de cada intento —
+# Python 2 en vez de 3, sin apt-get, sin npm, y un índice de pip que ni
+# forzando pypi.org/simple resuelve versiones actuales). No bloquea nada:
+# el despliegue sigue siendo manual (`docker compose up -d --build` en el
+# servidor), este pipeline es solo una red de seguridad de tests.
+#
+# Para reactivarlo: borra este bloque `workflow` una vez que alguien con
+# acceso a esa máquina revise por qué su red no llega al PyPI real y le
+# instale Node.js (o, mejor, se cambie el runner a executor docker, que
+# es lo que `image:` en cada job de abajo ya está esperando).
+workflow:
+  rules:
+    - when: never
+
 stages:
   - test
 
