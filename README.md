@@ -97,6 +97,7 @@ Copia `.env.example` a `.env` (en la raíz, para Docker; o dentro de `backend/`,
 | Variable | Descripción |
 | --- | --- |
 | `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | Credenciales de PostgreSQL. |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | Usuario y contraseña del admin inicial. Se usan solo una vez, al primer arranque con la tabla `users` vacía (no hay registro público ni forma de crear el primer usuario desde la API); se pueden borrar del `.env` después. |
 | `AI_PROVIDER`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `OPENROUTER_URL`, `OPENROUTER_TIMEOUT` | Proveedor de IA usado para el análisis de llamadas. |
 | `JWT_SECRET_KEY`, `JWT_ALGORITHM`, `JWT_EXPIRE_MINUTES` | Firma y expiración de los tokens de sesión. `JWT_SECRET_KEY` debe ser aleatorio (`openssl rand -hex 32`), no una frase memorable. |
 | `CORS_ORIGINS` | Orígenes permitidos para llamar a la API desde el navegador. |

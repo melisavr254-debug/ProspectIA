@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -7,11 +9,20 @@ from app.routes.calls import router as calls_router
 from app.routes.auth import router as auth_router
 from app.routes.admin import router as admin_router
 from app.security.rate_limit import RateLimitMiddleware
+from app.services.bootstrap import ensure_admin_bootstrap
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    ensure_admin_bootstrap()
+    yield
+
 
 app = FastAPI(
     title="ProspectIA API",
     description="Backend del prototipo ProspectIA",
-    version="1.0.0"
+    version="1.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
