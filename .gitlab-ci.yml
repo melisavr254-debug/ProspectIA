@@ -3,17 +3,23 @@ stages:
 
 backend-tests:
   stage: test
+  # `image:` only takes effect if the runner uses the docker/kubernetes
+  # executor. The "oficina" runner is currently registered as `shell`, so
+  # this is ignored and the job runs directly on the runner's own Python —
+  # hence `python3` (not the bare `python`/`pip`, which resolve to the
+  # host's leftover Python 2). ffmpeg is intentionally not installed here:
+  # it's only needed at runtime for actual audio transcription, which the
+  # test suite doesn't exercise.
   image: python:3.12-slim
   rules:
     - changes:
         - backend/**/*
         - .gitlab-ci.yml
   before_script:
-    - apt-get update -qq && apt-get install -y --no-install-recommends ffmpeg > /dev/null
     - cd backend
-    - pip install --quiet -r requirements.txt
+    - python3 -m pip install --quiet -r requirements.txt
   script:
-    - python -m pytest tests/ -v
+    - python3 -m pytest tests/ -v
   cache:
     key: pip-$CI_COMMIT_REF_SLUG
     paths:
