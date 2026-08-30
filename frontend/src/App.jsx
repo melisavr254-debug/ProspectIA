@@ -118,14 +118,6 @@ function appReducer(state, action) {
 
 
 
-const viewPaths = {
-  panel: "/",
-  "new-call": "/new-call",
-  history: "/history",
-  settings: "/settings",
-  "admin-users": "/admin-users",
-};
-
 function handleLogout() {
   // Operación atómica: no usa estado del componente
   logout();

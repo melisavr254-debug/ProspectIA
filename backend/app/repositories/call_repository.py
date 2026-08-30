@@ -247,34 +247,6 @@ class CallRepository:
                 )
                 return cursor.fetchone()
 
-    def get_ai_analysis(self, call_id: int):
-        with get_connection() as conn:
-            with conn.cursor() as cursor:
-                cursor.execute(
-                    """
-                    SELECT id, ai_summary, crm_summary, ai_json, ai_score,
-                           ai_diagnosis, analysis_date, status
-                    FROM calls
-                    WHERE id = %s;
-                    """,
-                    (call_id,),
-                )
-                return cursor.fetchone()
-
-    def update_crm_summary(self, call_id: int, crm_summary: str):
-        with get_connection() as conn:
-            with conn.cursor() as cursor:
-                cursor.execute(
-                    """
-                    UPDATE calls
-                    SET crm_summary = %s, updated_at = CURRENT_TIMESTAMP
-                    WHERE id = %s
-                    RETURNING id, crm_summary, status;
-                    """,
-                    (crm_summary, call_id),
-                )
-                return cursor.fetchone()
-
     def get_transcription_download_data(
         self,
         call_id: int,
@@ -391,25 +363,6 @@ class CallRepository:
                 rows = cursor.fetchall()
 
                 return rows, total
-
-    def search(self, query: str, limit: int = 50):
-        pattern = f"%{query.strip()}%"
-        with get_connection() as conn:
-            with conn.cursor() as cursor:
-                cursor.execute(
-                    """
-                    SELECT id, prospect_name, phone, company, setter, call_datetime, status
-                    FROM calls
-                    WHERE prospect_name ILIKE %s
-                       OR phone ILIKE %s
-                       OR company ILIKE %s
-                       OR setter ILIKE %s
-                    ORDER BY call_datetime DESC, id DESC
-                    LIMIT %s;
-                    """,
-                    (pattern, pattern, pattern, pattern, limit),
-                )
-                return cursor.fetchall()
 
     def get_stats(self, user_id: int | None = None):
         with get_connection() as conn:
