@@ -17,7 +17,11 @@ backend-tests:
         - .gitlab-ci.yml
   before_script:
     - cd backend
-    - python3 -m pip install --quiet -r requirements.txt
+    # --index-url overrides whatever package index this host's pip is
+    # configured with by default (it only sees anyio up to 4.12.1, while
+    # requirements.txt pins 4.14.1, which does exist on the real PyPI) —
+    # go straight to pypi.org instead of relying on that default.
+    - python3 -m pip install --quiet --index-url https://pypi.org/simple -r requirements.txt
   script:
     - python3 -m pytest tests/ -v
   cache:
