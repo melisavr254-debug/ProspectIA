@@ -1803,6 +1803,16 @@ textarea {
     padding: 68px 16px 24px;
   }
 
+  /* On mobile the sidebar is an overlay, not a push layout — the desktop
+     collapsed/expanded state must never shift the content (same source of
+     the stuck "collapsed" class as the nav-item-label fix above). These
+     selectors match the specificity of the global rule that sets
+     margin-left: 88px so this override actually wins on mobile. */
+  .app-shell.collapsed .main-area,
+  .main-area.sidebar-collapsed {
+    margin-left: 0;
+  }
+
   .sidebar {
     position: fixed;
     top: 52px;
@@ -1835,6 +1845,13 @@ textarea {
     width: 280px;
     max-width: 82vw;
     padding: 20px 16px;
+  }
+
+  /* The collapse toggle is hidden below, so the "collapsed" state has no
+     way to be turned off on mobile — force labels visible regardless of
+     whether it was left on from a desktop session. */
+  .sidebar.collapsed .nav-item-label {
+    display: inline;
   }
 
   .sidebar-footer {
@@ -2022,7 +2039,7 @@ textarea {
 
 @media (max-width: 640px) {
   .main-area {
-    padding: 14px 10px 20px;
+    padding: 68px 10px 20px;
   }
 
   .sidebar {
@@ -2205,7 +2222,7 @@ textarea {
 
 @media (max-width: 480px) {
   .main-area {
-    padding: 12px 8px 18px;
+    padding: 68px 8px 18px;
   }
 
   .sidebar {
@@ -2249,7 +2266,7 @@ textarea {
 
 @media (max-width: 360px) {
   .main-area {
-    padding: 10px 6px 14px;
+    padding: 68px 6px 14px;
   }
 
   .sidebar {
@@ -2391,6 +2408,8 @@ textarea {
   cursor: pointer;
   font: inherit;
   font-size: 13px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .history-filters button:hover {
@@ -4318,7 +4337,7 @@ textarea {
 
 @media (max-width: 640px) {
   .main-area {
-    padding: 12px 10px 20px;
+    padding: 68px 10px 20px;
   }
 
   .topbar {
@@ -4465,7 +4484,7 @@ textarea {
 
 @media (max-width: 420px) {
   .main-area {
-    padding: 10px 8px 16px;
+    padding: 68px 8px 16px;
   }
 
   .content-card,
