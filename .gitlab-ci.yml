@@ -29,18 +29,31 @@ backend-tests:
 
 frontend-build:
   stage: test
+  # Same shell-executor situation as backend-tests, but worse: this host
+  # has no node/npm at all (not just a version mismatch), so `image:` can't
+  # even be approximated with a system binary. Download the official
+  # portable Node build (no root, no package manager) and use it just for
+  # this job instead.
   image: node:22-slim
   rules:
     - changes:
         - frontend/**/*
         - .gitlab-ci.yml
+  variables:
+    NODE_VERSION: "22.11.0"
+    NODE_DIST: "node-v22.11.0-linux-x64"
   before_script:
+    - test -x "$CI_PROJECT_DIR/$NODE_DIST/bin/node" || (curl -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/${NODE_DIST}.tar.xz" && tar -xf "${NODE_DIST}.tar.xz")
+    - export PATH="$CI_PROJECT_DIR/$NODE_DIST/bin:$PATH"
+    - node -v && npm -v
     - cd frontend
     - npm ci
   script:
+    - export PATH="$CI_PROJECT_DIR/$NODE_DIST/bin:$PATH"
     - npm run lint
     - npm run build
   cache:
-    key: npm-$CI_COMMIT_REF_SLUG
+    key: node-$NODE_VERSION
     paths:
+      - $NODE_DIST/
       - frontend/node_modules
