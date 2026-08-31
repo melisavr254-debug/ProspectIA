@@ -34,16 +34,25 @@ class OpenRouterTruncatedResponseError(OpenRouterResponseError):
     """
 
 
+class OpenRouterTimeoutError(OpenRouterResponseError):
+    """Raised when OpenRouter doesn't respond within the configured timeout.
+
+    A free/auto-routed model (OPENROUTER_MODEL=openrouter/free) can land
+    on a slow or overloaded backing model on any given attempt — retrying
+    re-rolls that routing and often lands on a faster one.
+    """
+
+
 class OpenRouterProvider:
     """Sends one prompt to OpenRouter and returns the model response text."""
 
     ANALYSIS_TOOL_NAME = "submit_call_analysis"
     # OpenRouter routes the same model across different backing providers,
     # so even with temperature=0 a request can occasionally come back
-    # truncated or ignoring the forced tool_choice. Retrying the same
-    # request is usually enough to land on a provider instance that
-    # completes normally.
-    MAX_TRUNCATION_RETRIES = 2
+    # truncated, ignore the forced tool_choice, or just be slow/overloaded
+    # enough to time out. Retrying the same request is usually enough to
+    # land on a provider instance that completes normally.
+    MAX_RETRIES = 2
 
     def __init__(
         self,
@@ -64,8 +73,10 @@ class OpenRouterProvider:
         """Return a structured analysis from an OpenRouter completion.
 
         Retries automatically when OpenRouter truncates the response
-        (finish_reason == 'length'), since that failure has proven to be
-        non-deterministic across otherwise-identical requests.
+        (finish_reason == 'length') or doesn't respond in time, since both
+        have proven to be non-deterministic across otherwise-identical
+        requests — most often a symptom of the free auto-router landing on
+        a slow or misbehaving backing model for that one attempt.
         """
         if not prompt or not prompt.strip():
             raise ValueError("El prompt no puede estar vacío")
@@ -73,24 +84,25 @@ class OpenRouterProvider:
         self._validate_settings()
         payload = self._build_payload(prompt)
 
-        last_error: OpenRouterTruncatedResponseError | None = None
-        for attempt in range(1, self.MAX_TRUNCATION_RETRIES + 2):
-            if self._client:
-                response = self._post(self._client, payload)
-            else:
-                with httpx.Client(timeout=self.timeout) as client:
-                    response = self._post(client, payload)
-
+        last_error: OpenRouterResponseError | None = None
+        for attempt in range(1, self.MAX_RETRIES + 2):
             try:
+                if self._client:
+                    response = self._post(self._client, payload)
+                else:
+                    with httpx.Client(timeout=self.timeout) as client:
+                        response = self._post(client, payload)
+
                 return self._extract_content(response)
-            except OpenRouterTruncatedResponseError as exc:
+            except (OpenRouterTruncatedResponseError, OpenRouterTimeoutError) as exc:
                 last_error = exc
                 logger.warning(
-                    "Respuesta truncada por OpenRouter (intento %s/%s); reintentando.",
+                    "OpenRouter no completó la solicitud (%s, intento %s/%s); reintentando.",
+                    type(exc).__name__,
                     attempt,
-                    self.MAX_TRUNCATION_RETRIES + 1,
+                    self.MAX_RETRIES + 1,
                 )
-                if attempt <= self.MAX_TRUNCATION_RETRIES:
+                if attempt <= self.MAX_RETRIES:
                     time.sleep(1)
                 continue
 
@@ -340,7 +352,7 @@ class OpenRouterProvider:
                 "OpenRouter no respondió dentro de %s segundos (OPENROUTER_TIMEOUT)",
                 self.timeout,
             )
-            raise OpenRouterResponseError(
+            raise OpenRouterTimeoutError(
                 "OpenRouter tardó demasiado en responder"
             ) from exc
         except httpx.HTTPError as exc:
