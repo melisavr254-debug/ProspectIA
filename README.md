@@ -42,8 +42,7 @@ ProspectIA/
 │   └── .env                # No se sube a git — ver .env.example
 │
 ├── database/
-│   ├── init.sql
-│   └── migrations/
+│   └── migrations/          # Se aplican solas al primer arranque de Postgres
 │
 ├── frontend/
 │   ├── src/
@@ -70,7 +69,7 @@ cp ../.env.example .env   # completa los valores (ver más abajo)
 fastapi dev app/main.py
 ```
 
-Se ejecuta en `http://127.0.0.1:8000`. Necesita una base de datos PostgreSQL accesible (ver `database/init.sql` y `database/migrations/`).
+Se ejecuta en `http://127.0.0.1:8000`. Necesita una base de datos PostgreSQL accesible con el esquema de `database/migrations/` ya aplicado (al correr vía Docker esto pasa solo; corriendo el backend suelto, aplícalas a mano con `psql -f` en orden).
 
 ### Frontend
 
@@ -121,25 +120,52 @@ Si la API se publica detrás de un proxy inverso adicional (fuera del nginx incl
 
 `docker-compose.yml` levanta tres servicios:
 
-* **db** — PostgreSQL, expuesto solo en `127.0.0.1:5433` (no accesible desde fuera del servidor).
+* **db** — PostgreSQL, expuesto solo en `127.0.0.1:5433` (no accesible desde fuera del servidor). Al primer arranque (volumen de datos vacío) aplica solo el esquema — ver `database/migrations/`.
 * **backend** — FastAPI, sin puerto público (solo lo alcanza el contenedor `frontend` dentro de la red interna de Docker).
 * **frontend** — build de producción de React servido por nginx en el puerto `80`; nginx también hace proxy de `/api/*` hacia el backend, así que el navegador solo habla con un origen y no hace falta configurar CORS para el flujo normal de la app.
+
+### Requisitos del servidor
+
+- Docker y Docker Compose instalados.
+- **Al menos 2 GB de RAM libres.** La transcripción (faster-whisper, modelo `small` por defecto) necesita más memoria de la que dan los planes gratuitos típicos (p. ej. 512 MB) — con poca RAM el proceso muere a medias de transcribir y la llamada queda marcada como fallida. Si el servidor es más limitado, baja `WHISPER_MODEL_NAME` a `tiny` o `base` (ver tabla de variables) a cambio de algo menos de precisión.
+- Puerto `80` libre (o el que decidas exponer si pones un proxy con HTTPS delante).
 
 ### Pasos
 
 ```bash
+git clone <url-del-repo>
+cd ProspectIA
+
 cp .env.example .env
-# completa .env con secretos reales y propios de este servidor (no copies
-# los de tu entorno de desarrollo)
+# completa .env con secretos reales y propios de este servidor — no copies
+# los de tu entorno de desarrollo. Incluye ADMIN_USERNAME y ADMIN_PASSWORD:
+# son el usuario con el que vas a entrar la primera vez.
 
 docker compose up -d --build
 ```
 
-La app queda disponible en `http://<ip-o-dominio-del-servidor>/`.
+Eso construye las tres imágenes, crea el esquema de la base de datos (solo la primera vez) y crea el usuario administrador inicial a partir de `ADMIN_USERNAME`/`ADMIN_PASSWORD`. No hace falta ningún paso manual de migraciones ni de creación de usuario.
+
+La app queda disponible en `http://<ip-o-dominio-del-servidor>/`. Entra con el `ADMIN_USERNAME`/`ADMIN_PASSWORD` que pusiste en el `.env`.
+
+Revisa que los tres contenedores queden `healthy`:
+
+```bash
+docker compose ps
+```
+
+Si alguno no llega a `healthy`, revisa sus logs (`docker compose logs backend`, por ejemplo) antes de asumir que algo del frontend está mal — la mayoría de los problemas de "no carga" o "no entra" vienen de que el backend o la base de datos no terminaron de arrancar bien.
+
+### Si algo no funciona al desplegar
+
+- **El login se queda cargando y truena, o cualquier acción que toque la base de datos falla:** revisa `docker compose logs backend` buscando errores de conexión a Postgres. `DATABASE_URL` en `docker-compose.yml` usa el hostname `db` — eso es correcto y ya viene resuelto siempre que uses este `docker-compose.yml` tal cual (los tres servicios comparten la misma red interna de Docker); solo sería un problema si cambias esa variable a mano o mueves la base de datos fuera de este `docker-compose.yml`.
+- **Una llamada se queda en "No fue posible procesar la llamada" y el contenedor del backend se reinicia solo:** casi siempre es falta de RAM al cargar el modelo de Whisper — ver el requisito de arriba.
+- **No puedes entrar con `ADMIN_USERNAME`/`ADMIN_PASSWORD`:** ese usuario solo se crea automáticamente si la tabla `users` estaba vacía en el momento del primer arranque. Si ya existe cualquier usuario (por ejemplo porque restauraste un backup), usa `docker compose exec backend python -m scripts.create_admin --username <usuario> --reset` para fijarle una contraseña conocida.
 
 ### Antes de considerarlo listo para un despliegue real
 
 - [ ] `.env` del servidor con `JWT_SECRET_KEY` y `POSTGRES_PASSWORD` generados de forma aleatoria (no los valores de desarrollo).
+- [ ] `ADMIN_USERNAME`/`ADMIN_PASSWORD` puestos en el `.env` antes del primer `docker compose up`. Después de confirmar que puedes entrar, puedes borrarlos del `.env` sin que afecte al usuario ya creado.
 - [ ] Dominio propio + HTTPS. Esta configuración actual sirve la app por HTTP en el puerto 80; para producción real hace falta un certificado (Let's Encrypt vía Certbot, o un proxy como Caddy/Traefik delante de nginx) y apuntar el dominio al servidor.
 - [ ] Backups periódicos del volumen de PostgreSQL (`postgres_data`) y de `storage/` (audios, transcripciones, resúmenes).
 - [ ] Revisar `CORS_ORIGINS` solo si algo además del propio frontend llamará a la API desde el navegador.

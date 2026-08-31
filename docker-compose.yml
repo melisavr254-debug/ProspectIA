@@ -12,6 +12,10 @@ services:
 
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      # Postgres only runs these automatically on a brand-new (empty) data
+      # directory, so this is safe on every deploy: it seeds the schema on
+      # a fresh server and is a no-op wherever data already exists.
+      - ./database/migrations:/docker-entrypoint-initdb.d:ro
 
     # Bound to localhost only: reachable for admin access via SSH tunnel,
     # never exposed to the public internet.
