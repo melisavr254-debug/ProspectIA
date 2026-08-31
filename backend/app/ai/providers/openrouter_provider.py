@@ -1,6 +1,7 @@
 import logging
 import json
 import time
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from typing import Any
 
 import httpx
@@ -308,8 +309,7 @@ class OpenRouterProvider:
             )
 
     def _post(self, client: httpx.Client, payload: dict[str, Any]) -> httpx.Response:
-        try:
-            logger.debug(f"Enviando solicitud a OpenRouter con modelo: {self.model}")
+        def do_request() -> httpx.Response:
             response = client.post(
                 self.endpoint,
                 headers={
@@ -318,15 +318,38 @@ class OpenRouterProvider:
                 },
                 json=payload,
             )
-
             response.raise_for_status()
+            return response
+
+        # httpx's own timeout only resets on inactivity — if OpenRouter (or
+        # anything between us and it) trickles so much as a single byte to
+        # keep the connection alive, that clock never trips and this call
+        # can hang indefinitely, holding the whole call-processing request
+        # open with it. Enforcing the deadline from the outside, on a
+        # thread we don't wait for, guarantees we always give up on time
+        # regardless of what the other side does.
+        logger.debug(f"Enviando solicitud a OpenRouter con modelo: {self.model}")
+        pool = ThreadPoolExecutor(max_workers=1)
+        future = pool.submit(do_request)
+        try:
+            response = future.result(timeout=self.timeout)
             logger.debug("Respuesta de OpenRouter recibida: status=%s", response.status_code)
             return response
+        except FutureTimeoutError as exc:
+            logger.error(
+                "OpenRouter no respondió dentro de %s segundos (OPENROUTER_TIMEOUT)",
+                self.timeout,
+            )
+            raise OpenRouterResponseError(
+                "OpenRouter tardó demasiado en responder"
+            ) from exc
         except httpx.HTTPError as exc:
             logger.error(f"Error HTTP de OpenRouter: {exc}")
             raise OpenRouterResponseError(
                 "No fue posible obtener una respuesta de OpenRouter"
             ) from exc
+        finally:
+            pool.shutdown(wait=False)
 
     def _extract_content(self, response: httpx.Response) -> str:
         try:
