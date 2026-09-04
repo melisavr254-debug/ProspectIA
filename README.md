@@ -95,6 +95,7 @@ Copia `.env.example` a `.env` (en la raíz, para Docker; o dentro de `backend/`,
 
 | Variable | Descripción |
 | --- | --- |
+| `HTTP_PORT` | Puerto del host donde queda publicada la app (por defecto `80`). Cámbialo si ese puerto ya está ocupado en el servidor — nginx adentro del contenedor siempre escucha en el 80, esto solo cambia el lado del host. |
 | `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | Credenciales de PostgreSQL. |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | Usuario y contraseña del admin inicial. Se usan solo una vez, al primer arranque con la tabla `users` vacía (no hay registro público ni forma de crear el primer usuario desde la API); se pueden borrar del `.env` después. |
 | `AI_PROVIDER`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `OPENROUTER_URL`, `OPENROUTER_TIMEOUT` | Proveedor de IA usado para el análisis de llamadas. |
@@ -128,7 +129,7 @@ Si la API se publica detrás de un proxy inverso adicional (fuera del nginx incl
 
 - Docker y Docker Compose instalados.
 - **Al menos 2 GB de RAM libres.** La transcripción (faster-whisper, modelo `small` por defecto) necesita más memoria de la que dan los planes gratuitos típicos (p. ej. 512 MB) — con poca RAM el proceso muere a medias de transcribir y la llamada queda marcada como fallida. Si el servidor es más limitado, baja `WHISPER_MODEL_NAME` a `tiny` o `base` (ver tabla de variables) a cambio de algo menos de precisión.
-- Puerto `80` libre (o el que decidas exponer si pones un proxy con HTTPS delante).
+- Puerto `80` libre, o define `HTTP_PORT` en el `.env` con uno distinto si ya está ocupado.
 
 ### Pasos
 
