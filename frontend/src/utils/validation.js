@@ -86,10 +86,22 @@ export function validateCallForm(formData) {
   };
 }
 
+// Mirrors _USERNAME_PATTERN in backend/app/utils/input_validation.py — a
+// plain username, or an email address, 3-50 characters either way. Keep
+// both in sync; this only saves a round trip, the backend is what
+// actually enforces it.
+const USERNAME_OR_EMAIL = new RegExp(
+  "^(?:[A-Za-z0-9][A-Za-z0-9_.-]{2,49}|" +
+    "[A-Za-z0-9][A-Za-z0-9_.-]{1,48}@" +
+    "[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?" +
+    "(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+)$",
+  "u"
+);
+
 export function validateLoginForm(username, password) {
   const user = validateSafeText(username, "El usuario");
   if (user.error) return user;
-  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{2,49}$/u.test(user.value)) {
+  if (!USERNAME_OR_EMAIL.test(user.value)) {
     return { ...user, error: "El usuario tiene un formato no válido." };
   }
   if (!password || password.length > 128 || CONTROL_OR_FORMAT.test(password)) {
