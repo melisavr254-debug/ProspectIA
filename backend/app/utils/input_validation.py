@@ -35,7 +35,12 @@ _DANGEROUS_TEXT_PATTERNS = (
     ),
 )
 _PHONE_ALLOWED_CHARACTERS = re.compile(r"^[0-9 +().-]+$")
-_USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{2,49}$")
+_USERNAME_PATTERN = re.compile(
+    r"^(?:[A-Za-z0-9][A-Za-z0-9_.-]{2,49}|"
+    r"[A-Za-z0-9][A-Za-z0-9_.-]{1,48}@"
+    r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+)$"
+)
 
 
 def normalize_and_reject_dangerous_text(value: str, field_name: str) -> str:
@@ -109,7 +114,7 @@ def validate_username(value: str) -> str:
     value = normalize_and_reject_dangerous_text(value, "El usuario")
     if not _USERNAME_PATTERN.fullmatch(value):
         raise ValueError(
-            "El usuario debe tener de 3 a 50 caracteres y solo puede usar letras, números, punto, guion o guion bajo"
+            "El usuario debe tener entre 3 y 50 caracteres y puede ser un nombre de usuario o un correo electrónico válido"
         )
     return value
 
