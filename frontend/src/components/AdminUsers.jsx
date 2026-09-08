@@ -23,6 +23,35 @@ const formatCreationDate = (value) => {
   return CREATION_DATE_FORMATTER.format(date);
 };
 
+const getApiErrorMessage = (data, fallback) => {
+  if (typeof data?.detail === "string") {
+    return data.detail;
+  }
+
+  if (Array.isArray(data?.detail)) {
+    return data.detail
+      .map((item) => {
+        if (typeof item === "string") {
+          return item;
+        }
+
+        if (typeof item?.msg === "string") {
+          return item.msg;
+        }
+
+        return null;
+      })
+      .filter(Boolean)
+      .join(". ");
+  }
+
+  if (typeof data?.message === "string") {
+    return data.message;
+  }
+
+  return fallback;
+};
+
 export default function AdminUsers({ onBack }) {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -135,8 +164,10 @@ export default function AdminUsers({ onBack }) {
 
       if (!response.ok) {
         throw new Error(
-          data?.detail ||
+          getApiErrorMessage(
+            data,
             "No se pudo crear el usuario."
+          )
         );
       }
 
@@ -201,8 +232,10 @@ export default function AdminUsers({ onBack }) {
 
     if (!response.ok) {
       throw new Error(
-        data?.detail ||
+        getApiErrorMessage(
+          data,
           "No se pudo restablecer la contraseña."
+        )
       );
     }
 
