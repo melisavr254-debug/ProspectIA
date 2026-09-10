@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { API_URL } from "../config/api";
-import { getToken } from "../utils/auth";
+import { apiFetch, getToken } from "../utils/auth";
 import { validateSearchText } from "../utils/validation";
 
 const DATE_FORMATTER = new Intl.DateTimeFormat("es-MX", {
@@ -97,7 +97,7 @@ export default function CallHistory({ onSelectCall }) {
          * buscar directamente la llamada por ID.
          */
         if (numericId) {
-          const responseById = await fetch(
+          const responseById = await apiFetch(
             `${API_URL}/api/calls/${numericId}`,
             {
               signal: controller.signal,
@@ -136,7 +136,7 @@ export default function CallHistory({ onSelectCall }) {
           params.set("search", searchValidation.value);
         }
 
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_URL}/api/calls?${params}`,
           {
             signal: controller.signal,

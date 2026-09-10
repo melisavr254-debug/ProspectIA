@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { API_URL } from "../config/api";
-import { getToken, getUsername } from "../utils/auth";
+import { apiFetch, getToken, getUsername } from "../utils/auth";
 import { validateCallForm } from "../utils/validation";
 
 const getCurrentLocalDateTime = () => {
@@ -50,7 +50,7 @@ export default function CallRegister({ onCallCreated }) {
 
       const payload = validation.value;
 
-      const response = await fetch(`${API_URL}/api/calls`, {
+      const response = await apiFetch(`${API_URL}/api/calls`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

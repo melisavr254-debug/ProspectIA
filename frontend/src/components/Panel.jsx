@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { API_URL } from "../config/api";
-import { getToken } from "../utils/auth";
+import { apiFetch, getToken } from "../utils/auth";
 
 const COMMON_SVG_PROPS = {
   viewBox: "0 0 24 24",
@@ -97,7 +97,7 @@ export default function Panel({ onNewCall, onHistory, onSettings }) {
       setError("");
 
       try {
-        const response = await fetch(`${API_URL}/api/calls/stats`, {
+        const response = await apiFetch(`${API_URL}/api/calls/stats`, {
           signal: controller.signal,
           headers: {
             Authorization: `Bearer ${getToken()}`,

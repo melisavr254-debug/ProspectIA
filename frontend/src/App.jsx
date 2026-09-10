@@ -11,7 +11,7 @@ import ExpandableListCard from "./components/ExpandableListCard";
 import Login from "./components/Login";
 import AccountSettings from "./components/AccountSettings";import AdminUsers from "./components/AdminUsers";
 import { API_URL } from "./config/api";
-import {getToken,isAuthenticated,logout,getUsername,getRole,} from "./utils/auth";
+import {apiFetch,getToken,isAuthenticated,logout,getUsername,getRole,} from "./utils/auth";
 import {classificationClass,createSafeFilename,diagnosisClass,getAnalysisViewModel,getItemText,} from "./utils/analysis";
 import "./App.css";
 
@@ -296,7 +296,7 @@ const handleNewCall = () => {
     downloadInProgressRef.current = true;
 
     try {
-      const response = await fetch(`${API_URL}${transcriptionUrl}`, {
+      const response = await apiFetch(`${API_URL}${transcriptionUrl}`, {
         headers: {
           Authorization: `Bearer ${getToken()}`,
         },
@@ -345,7 +345,7 @@ const handleNewCall = () => {
     dispatch({ type: "copyStatus", value: "Reintentando el análisis…" });
 
     try {
-      const response = await fetch(`${API_URL}/api/calls/${currentCall.id}/analysis`, {
+      const response = await apiFetch(`${API_URL}/api/calls/${currentCall.id}/analysis`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${getToken()}`,
@@ -394,7 +394,7 @@ const handleSelectCall = async (callId,signal,shouldNavigate = true,useSelection
 }
 
   try {
-    const response = await fetch(`${API_URL}/api/calls/${callId}`, {
+    const response = await apiFetch(`${API_URL}/api/calls/${callId}`, {
       signal,
       headers: {
         Authorization: `Bearer ${getToken()}`,

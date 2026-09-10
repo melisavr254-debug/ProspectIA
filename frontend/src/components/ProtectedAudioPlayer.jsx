@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { API_URL } from "../config/api";
-import { getToken } from "../utils/auth";
+import { apiFetch, getToken } from "../utils/auth";
 
 const getDownloadFilename = (response, fallback) => {
   const disposition = response.headers.get("content-disposition") || "";
@@ -26,7 +26,7 @@ function buildProtectedUrl(path) {
 }
 
 async function fetchProtectedAudio(path, signal) {
-  const response = await fetch(buildProtectedUrl(path), {
+  const response = await apiFetch(buildProtectedUrl(path), {
     headers: {
       Authorization: `Bearer ${getToken()}`,
     },

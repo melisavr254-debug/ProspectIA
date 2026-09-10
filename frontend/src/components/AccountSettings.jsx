@@ -38,7 +38,7 @@ function reducer(state, action) {
   }
 }
 import { API_URL } from "../config/api";
-import { getRole, getToken, getUsername } from "../utils/auth";
+import { apiFetch, getRole, getToken, getUsername } from "../utils/auth";
 
 export default function AccountSettings({ onManageUsers }) {
   const username = getUsername();
@@ -84,7 +84,7 @@ export default function AccountSettings({ onManageUsers }) {
     try {
       dispatch({ type: "setSaving", value: true });
 
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_URL}/api/auth/password`,
         {
           method: "PATCH",

@@ -1,6 +1,6 @@
 import { useEffect, useReducer, useRef } from "react";
 import { API_URL } from "../config/api";
-import { getToken } from "../utils/auth";
+import { apiFetch, getToken } from "../utils/auth";
 import ProtectedAudioPlayer from "./ProtectedAudioPlayer";
 
 const formatTime = (value) => {
@@ -329,7 +329,7 @@ export default function AudioRecorder({
     uploadAbortControllerRef.current = controller;
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_URL}/api/calls/${callId}/audio`,
         {
           method: "POST",

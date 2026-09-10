@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { API_URL } from "../config/api";
-import { getToken, getUsername } from "../utils/auth";
+import { apiFetch, getToken, getUsername } from "../utils/auth";
 
 const roleLabels = {
   admin: "Administrador",
@@ -80,7 +80,7 @@ export default function AdminUsers({ onBack }) {
       setLoading(true);
       setError("");
 
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_URL}/api/admin/users`,
         {
           signal,
@@ -148,7 +148,7 @@ export default function AdminUsers({ onBack }) {
     setIsCreating(true);
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_URL}/api/admin/users`,
         {
           method: "POST",
@@ -214,7 +214,7 @@ export default function AdminUsers({ onBack }) {
   setIsResetting(true);
 
   try {
-    const response = await fetch(
+    const response = await apiFetch(
       `${API_URL}/api/admin/users/${userId}/password`,
       {
         method: "PATCH",
