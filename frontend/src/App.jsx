@@ -8,7 +8,6 @@ import AudioRecorder from "./components/AudioRecorder";
 import ProtectedAudioPlayer from "./components/ProtectedAudioPlayer";
 import CallHistory from "./components/CallHistory";
 import ExpandableListCard from "./components/ExpandableListCard";
-import Login from "./components/Login";
 import AccountSettings from "./components/AccountSettings";import AdminUsers from "./components/AdminUsers";
 import { API_URL } from "./config/api";
 import {apiFetch,getToken,isAuthenticated,logout,getUsername,getRole,} from "./utils/auth";
@@ -121,7 +120,7 @@ function appReducer(state, action) {
 function handleLogout() {
   // Operación atómica: no usa estado del componente
   logout();
-  window.location.reload();
+  window.location.assign("/login");
 }
 
 function App() {
@@ -182,7 +181,13 @@ const navigateTo = (view, { replace = false } = {}) => {
   });
 };
 
-const [authenticated, setAuthenticated] = useState(() => isAuthenticated());
+const [authenticated] = useState(() => isAuthenticated());
+
+useEffect(() => {
+  if (!authenticated) {
+    navigate("/login", { replace: true });
+  }
+}, [authenticated, navigate]);
 
 const username = getUsername();
 const role = getRole();
@@ -497,26 +502,9 @@ useEffect(() => {
     : "Resumen";
 
   
-  const handleLogin = () => {
-    dispatch({
-      type: "resetCall",
-      view: "panel",
-    });
-
-    setAuthenticated(true);
-
-    navigate("/panel", {
-      replace: true,
-    });
-  };  
-
   if (!authenticated) {
-  return (
-    <Login
-      onLogin={handleLogin}
-    />
-  );
-}
+    return null;
+  }
 
   return (
     <div className={`app-shell ${sidebarCollapsed ? "collapsed" : ""}`}>

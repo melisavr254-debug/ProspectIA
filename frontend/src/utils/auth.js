@@ -72,17 +72,17 @@ export function isAuthenticated() {
 // It throws (rather than returning a promise that never settles) so any
 // caller's own try/finally still runs — e.g. clearing a "downloading..."
 // button state — instead of leaving it stuck forever waiting on a
-// response that will never arrive. The navigation to "/" is already under
-// way by the time that happens, so callers don't need to do anything
-// with the error beyond letting it fall into whatever catch they already
-// have; any message they show is moot within a moment, once the redirect
-// takes over.
+// response that will never arrive. The navigation to /login is already
+// under way by the time that happens, so callers don't need to do
+// anything with the error beyond letting it fall into whatever catch they
+// already have; any message they show is moot within a moment, once the
+// redirect takes over.
 export async function apiFetch(input, init) {
   const response = await fetch(input, init);
 
   if (response.status === 401) {
     logout();
-    window.location.assign("/");
+    window.location.assign("/login");
     throw new Error("Sesión expirada");
   }
 

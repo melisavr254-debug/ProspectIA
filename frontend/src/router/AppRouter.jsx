@@ -1,9 +1,11 @@
 import { Routes, Route, Navigate } from "react-router-dom";
 import App from "../App.jsx";
+import LoginRoute from "../components/LoginRoute.jsx";
 
 function AppRouter() {
   return (
     <Routes>
+      <Route path="/login" element={<LoginRoute />} />
       <Route path="/panel" element={<App />} />
       <Route path="/new-call" element={<App />} />
       <Route path="/history" element={<App />} />
