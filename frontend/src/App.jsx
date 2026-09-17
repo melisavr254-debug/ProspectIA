@@ -226,6 +226,24 @@ useEffect(() => {
 }, []);
 
 useEffect(() => {
+  // The browser's back/forward cache can restore this page exactly as it
+  // was left — dropdown open and all — instead of a fresh render. A
+  // persisted pageshow event marks that restoration; closing transient UI
+  // like this menu on it keeps "going back" from looking broken.
+  const handlePageShow = (event) => {
+    if (event.persisted) {
+      setShowUserMenu(false);
+    }
+  };
+
+  window.addEventListener("pageshow", handlePageShow);
+
+  return () => {
+    window.removeEventListener("pageshow", handlePageShow);
+  };
+}, []);
+
+useEffect(() => {
   const view = getViewFromPath(location.pathname);
 
   dispatch({
