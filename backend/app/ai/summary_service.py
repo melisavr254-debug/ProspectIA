@@ -4,7 +4,7 @@ from typing import Any
 
 from app.ai.prompt_builder import PromptBuilder
 from app.ai.providers.openrouter_provider import OpenRouterProvider
-from app.ai.validators.summary_validator import SummaryValidator
+from app.ai.validators.summary_validator import SummaryValidationError, SummaryValidator
 from app.utils.logger import logger
 
 
@@ -23,6 +23,15 @@ class CallSummaryInput:
 
 class SummaryService:
     """Builds, requests, and validates an analysis without persistence concerns."""
+
+    # OpenRouter routes even a pinned model across different backing
+    # providers per request — the model can produce a response that fails
+    # our validation (e.g. filling in preguntas_no_realizadas on a call
+    # marked non-evaluable, which the schema requires empty) on one
+    # attempt and a clean, valid one on the very next, identical request.
+    # Asking again re-rolls that routing instead of giving up on data the
+    # provider itself would build correctly a moment later.
+    MAX_VALIDATION_RETRIES = 2
 
     def __init__(
         self,
@@ -54,8 +63,26 @@ class SummaryService:
 
         prompt = self.build_prompt(call, transcription)
 
-        response = self.provider.analyze(prompt)
+        last_error: SummaryValidationError | None = None
+        for attempt in range(1, self.MAX_VALIDATION_RETRIES + 2):
+            response = self.provider.analyze(prompt)
 
-        logger.info("Respuesta estructurada del modelo recibida (%s caracteres)", len(response))
+            logger.info(
+                "Respuesta estructurada del modelo recibida (%s caracteres)",
+                len(response),
+            )
 
-        return self.validator.validate(response)
+            try:
+                return self.validator.validate(response)
+            except SummaryValidationError as exc:
+                last_error = exc
+                logger.warning(
+                    "La respuesta del modelo no pasó la validación "
+                    "(intento %s/%s): %s",
+                    attempt,
+                    self.MAX_VALIDATION_RETRIES + 1,
+                    exc,
+                )
+
+        assert last_error is not None
+        raise last_error
