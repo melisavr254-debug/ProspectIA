@@ -49,7 +49,7 @@ JWT_ALGORITHM = os.getenv(
 )
 
 JWT_EXPIRE_MINUTES = int(
-    os.getenv("JWT_EXPIRE_MINUTES", "60")
+    os.getenv("JWT_EXPIRE_MINUTES", "480")
 )
 
 
