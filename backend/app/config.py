@@ -30,6 +30,15 @@ OPENROUTER_TIMEOUT = int(
     os.getenv("OPENROUTER_TIMEOUT", "60")
 )
 
+# Transcripciones con menos palabras que esto se marcan "no evaluable" sin
+# llamar a la IA — el prompt fijo (instrucciones + esquema) pesa decenas de
+# miles de caracteres sin importar qué tan corta sea la transcripción, así
+# que evaluar algo obviamente insuficiente (un mensaje de prueba, una
+# llamada caída) desperdicia esa parte fija en pura pérdida.
+MIN_TRANSCRIPTION_WORDS = int(
+    os.getenv("MIN_TRANSCRIPTION_WORDS", "50")
+)
+
 
 # Whisper model configuration (faster-whisper)
 WHISPER_MODEL_NAME = os.getenv("WHISPER_MODEL_NAME", "small")
