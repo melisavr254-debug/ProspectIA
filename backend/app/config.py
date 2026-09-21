@@ -33,10 +33,13 @@ OPENROUTER_TIMEOUT = int(
 # Transcripciones con menos palabras que esto se marcan "no evaluable" sin
 # llamar a la IA — el prompt fijo (instrucciones + esquema) pesa decenas de
 # miles de caracteres sin importar qué tan corta sea la transcripción, así
-# que evaluar algo obviamente insuficiente (un mensaje de prueba, una
-# llamada caída) desperdicia esa parte fija en pura pérdida.
+# que evaluar algo obviamente insuficiente (silencio, una grabación que
+# falló) desperdicia esa parte fija en pura pérdida. A propósito muy bajo:
+# una llamada real, aunque sea un rechazo rápido, ya trae más palabras que
+# esto — solo debe atrapar transcripciones casi vacías, nunca una
+# conversación real por breve que sea.
 MIN_TRANSCRIPTION_WORDS = int(
-    os.getenv("MIN_TRANSCRIPTION_WORDS", "50")
+    os.getenv("MIN_TRANSCRIPTION_WORDS", "10")
 )
 
 
