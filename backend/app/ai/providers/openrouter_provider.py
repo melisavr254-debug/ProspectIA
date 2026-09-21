@@ -1,5 +1,6 @@
 import logging
 import json
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from typing import Any
@@ -54,6 +55,23 @@ class OpenRouterEmptyResponseError(OpenRouterResponseError):
     """
 
 
+class OpenRouterMalformedResponseError(OpenRouterResponseError):
+    """Raised when the response text contains a raw special/control token
+    (e.g. "<|fim_hole|>", "<|endoftext|>") instead of real content —
+    a tokenizer/decoding artifact from whichever backing provider handled
+    that one attempt, seen leaking into an otherwise well-formed, valid
+    JSON payload. Never legitimate business content; retrying re-rolls
+    OpenRouter's provider routing the same way it does for the other
+    non-deterministic failure modes above.
+    """
+
+
+# Special-token markers use this exact <|...|> bracket format across every
+# major tokenizer family (GPT/ChatML, Llama, Qwen, DeepSeek, etc.) — real
+# text essentially never contains it, so any match is a decoding leak.
+_SPECIAL_TOKEN_PATTERN = re.compile(r"<\|[a-zA-Z0-9_\-]+\|>")
+
+
 class OpenRouterInsufficientCreditsError(OpenRouterResponseError):
     """Raised when the OpenRouter account is out of balance/credits (402).
 
@@ -94,11 +112,12 @@ class OpenRouterProvider:
         """Return a structured analysis from an OpenRouter completion.
 
         Retries automatically when OpenRouter truncates the response
-        (finish_reason == 'length'), doesn't respond in time, or reports
-        success but gives back nothing usable (no tool call, no text) —
-        all three have proven to be non-deterministic across otherwise-
-        identical requests, a symptom of OpenRouter routing even a pinned
-        model across different backing providers per attempt.
+        (finish_reason == 'length'), doesn't respond in time, reports
+        success but gives back nothing usable (no tool call, no text), or
+        leaks a raw special token into otherwise well-formed content — all
+        have proven to be non-deterministic across otherwise-identical
+        requests, a symptom of OpenRouter routing even a pinned model
+        across different backing providers per attempt.
         """
         if not prompt or not prompt.strip():
             raise ValueError("El prompt no puede estar vacío")
@@ -115,11 +134,19 @@ class OpenRouterProvider:
                     with httpx.Client(timeout=self.timeout) as client:
                         response = self._post(client, payload)
 
-                return self._extract_content(response)
+                content = self._extract_content(response)
+                leaked = _SPECIAL_TOKEN_PATTERN.search(content)
+                if leaked:
+                    raise OpenRouterMalformedResponseError(
+                        f"OpenRouter filtró un token especial en la respuesta: {leaked.group()!r}"
+                    )
+
+                return content
             except (
                 OpenRouterTruncatedResponseError,
                 OpenRouterTimeoutError,
                 OpenRouterEmptyResponseError,
+                OpenRouterMalformedResponseError,
             ) as exc:
                 last_error = exc
                 logger.warning(
