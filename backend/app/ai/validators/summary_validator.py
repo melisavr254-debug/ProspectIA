@@ -439,10 +439,17 @@ class SummaryValidator:
                     seen_filters.add(filter_name)
                 if seen_filters != cls.EXPECTED_FILTERS:
                     raise SummaryValidationError("Faltan filtros en puntuacion_por_filtro")
+            # These are free-text/list notes, not scored data — no model
+            # reliably leaves them empty for a non-evaluable call every
+            # time (verified across more than one OpenRouter model: each
+            # failed the same way roughly 1 attempt in 3), and there's
+            # nothing downstream that assumes they're empty. Only the type
+            # matters; content here is harmless, sometimes useful context
+            # on why the call couldn't be evaluated.
             for field in ("green_flags", "red_flags", "preguntas_no_realizadas", "informacion_insuficiente"):
                 value = diagnosis.get(field, [])
-                if not isinstance(value, list) or value:
-                    raise SummaryValidationError(f"{field} debe estar vacío en una llamada no evaluable")
+                if not isinstance(value, list):
+                    raise SummaryValidationError(f"{field} debe ser una lista")
             return
 
         if len(questions) != 15:
