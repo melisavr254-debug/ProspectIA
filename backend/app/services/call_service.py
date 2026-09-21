@@ -6,7 +6,10 @@ from fastapi import HTTPException, UploadFile
 from fastapi.responses import PlainTextResponse
 
 from app.ai.summary_service import CallSummaryInput, SummaryService
-from app.ai.providers.openrouter_provider import OpenRouterResponseError
+from app.ai.providers.openrouter_provider import (
+    OpenRouterInsufficientCreditsError,
+    OpenRouterResponseError,
+)
 from app.ai.validators.summary_validator import SummaryValidationError
 from app.repositories.call_repository import CallRepository
 from app.schemas.audio_response import AudioResponse
@@ -214,6 +217,15 @@ class CallService:
             except Exception:
                 pass
 
+            message = (
+                f"Audio y transcripción guardados; no se generó el análisis con IA: {exc}"
+                if isinstance(exc, OpenRouterInsufficientCreditsError)
+                else (
+                    "Audio y transcripción guardados; no fue posible generar "
+                    "el análisis con IA."
+                )
+            )
+
             return SummaryResponse(
                 call_id=call_id,
                 summary="",
@@ -222,10 +234,7 @@ class CallService:
                 diagnosis="No disponible",
                 generated_at=None,
                 status="analysis_failed",
-                message=(
-                    "Audio y transcripción guardados; no fue posible generar "
-                    "el análisis con IA."
-                ),
+                message=message,
                 ai_json=None,
             )
         except Exception:

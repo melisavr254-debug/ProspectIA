@@ -43,6 +43,16 @@ class OpenRouterTimeoutError(OpenRouterResponseError):
     """
 
 
+class OpenRouterInsufficientCreditsError(OpenRouterResponseError):
+    """Raised when the OpenRouter account is out of balance/credits (402).
+
+    Unlike a timeout or a truncated response, retrying this does nothing —
+    the account needs to be topped up. Kept as its own type so callers can
+    surface a message that actually says what's wrong instead of the
+    generic "no se pudo generar el análisis".
+    """
+
+
 class OpenRouterProvider:
     """Sends one prompt to OpenRouter and returns the model response text."""
 
@@ -355,6 +365,16 @@ class OpenRouterProvider:
             raise OpenRouterTimeoutError(
                 "OpenRouter tardó demasiado en responder"
             ) from exc
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 402:
+                message = self._extract_insufficient_credits_message(exc.response)
+                logger.error("OpenRouter sin saldo suficiente: %s", message)
+                raise OpenRouterInsufficientCreditsError(message) from exc
+
+            logger.error(f"Error HTTP de OpenRouter: {exc}")
+            raise OpenRouterResponseError(
+                "No fue posible obtener una respuesta de OpenRouter"
+            ) from exc
         except httpx.HTTPError as exc:
             logger.error(f"Error HTTP de OpenRouter: {exc}")
             raise OpenRouterResponseError(
@@ -362,6 +382,29 @@ class OpenRouterProvider:
             ) from exc
         finally:
             pool.shutdown(wait=False)
+
+    @staticmethod
+    def _extract_insufficient_credits_message(response: httpx.Response) -> str:
+        fallback = (
+            "Se agotó el saldo de OpenRouter. Contacta al administrador "
+            "para recargar la cuenta."
+        )
+
+        try:
+            data = response.json()
+        except ValueError:
+            return fallback
+
+        detail = (
+            data.get("error", {}).get("message")
+            if isinstance(data, dict)
+            else None
+        )
+
+        if isinstance(detail, str) and detail.strip():
+            return f"{fallback} (OpenRouter: {detail.strip()})"
+
+        return fallback
 
     def _extract_content(self, response: httpx.Response) -> str:
         try:
