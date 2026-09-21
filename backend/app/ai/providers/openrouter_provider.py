@@ -43,6 +43,17 @@ class OpenRouterTimeoutError(OpenRouterResponseError):
     """
 
 
+class OpenRouterEmptyResponseError(OpenRouterResponseError):
+    """Raised when OpenRouter reports success but gave nothing usable back:
+    no choices at all, or finish_reason == 'stop' with neither the forced
+    tool call nor any text content. Seen even with a pinned (non-"free")
+    model, since OpenRouter still routes a fixed model string across
+    different backing providers per request — one attempt can silently
+    ignore the forced tool_choice while the very next, identical request
+    calls it correctly. Retrying is what actually fixes this in practice.
+    """
+
+
 class OpenRouterInsufficientCreditsError(OpenRouterResponseError):
     """Raised when the OpenRouter account is out of balance/credits (402).
 
@@ -83,10 +94,11 @@ class OpenRouterProvider:
         """Return a structured analysis from an OpenRouter completion.
 
         Retries automatically when OpenRouter truncates the response
-        (finish_reason == 'length') or doesn't respond in time, since both
-        have proven to be non-deterministic across otherwise-identical
-        requests — most often a symptom of the free auto-router landing on
-        a slow or misbehaving backing model for that one attempt.
+        (finish_reason == 'length'), doesn't respond in time, or reports
+        success but gives back nothing usable (no tool call, no text) —
+        all three have proven to be non-deterministic across otherwise-
+        identical requests, a symptom of OpenRouter routing even a pinned
+        model across different backing providers per attempt.
         """
         if not prompt or not prompt.strip():
             raise ValueError("El prompt no puede estar vacío")
@@ -104,7 +116,11 @@ class OpenRouterProvider:
                         response = self._post(client, payload)
 
                 return self._extract_content(response)
-            except (OpenRouterTruncatedResponseError, OpenRouterTimeoutError) as exc:
+            except (
+                OpenRouterTruncatedResponseError,
+                OpenRouterTimeoutError,
+                OpenRouterEmptyResponseError,
+            ) as exc:
                 last_error = exc
                 logger.warning(
                     "OpenRouter no completó la solicitud (%s, intento %s/%s); reintentando.",
@@ -413,7 +429,7 @@ class OpenRouterProvider:
             choices = data.get("choices") or []
 
             if not choices:
-                raise OpenRouterResponseError(
+                raise OpenRouterEmptyResponseError(
                     "OpenRouter no devolvió ninguna opción de respuesta"
                 )
 
@@ -473,7 +489,7 @@ class OpenRouterProvider:
                 "OpenRouter devolvió contenido vacío: %r",
                 content,
             )
-            raise OpenRouterResponseError(
+            raise OpenRouterEmptyResponseError(
                 "OpenRouter devolvió una respuesta vacía"
             )
 
