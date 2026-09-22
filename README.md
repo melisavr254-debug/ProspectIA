@@ -98,10 +98,24 @@ Copia `.env.example` a `.env` (en la raíz, para Docker; o dentro de `backend/`,
 | `HTTP_PORT` | Puerto del host donde queda publicada la app (por defecto `80`). Cámbialo si ese puerto ya está ocupado en el servidor — nginx adentro del contenedor siempre escucha en el 80, esto solo cambia el lado del host. |
 | `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | Credenciales de PostgreSQL. |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | Usuario y contraseña del admin inicial. Se usan solo una vez, al primer arranque con la tabla `users` vacía (no hay registro público ni forma de crear el primer usuario desde la API); se pueden borrar del `.env` después. |
-| `AI_PROVIDER`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `OPENROUTER_URL`, `OPENROUTER_TIMEOUT` | Proveedor de IA usado para el análisis de llamadas. |
+| `AI_PROVIDER`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `OPENROUTER_URL`, `OPENROUTER_TIMEOUT` | Proveedor de IA usado para el análisis de llamadas. Ver la sección de abajo para el resto de las variables de OpenRouter. |
 | `JWT_SECRET_KEY`, `JWT_ALGORITHM`, `JWT_EXPIRE_MINUTES` | Firma y expiración de los tokens de sesión. `JWT_SECRET_KEY` debe ser aleatorio (`openssl rand -hex 32`), no una frase memorable. |
 | `CORS_ORIGINS` | Orígenes permitidos para llamar a la API desde el navegador. |
 | `AUDIO_STORAGE_PATH`, `TRANSCRIPTION_STORAGE_PATH`, `SUMMARY_STORAGE_PATH` | Rutas de almacenamiento local de audios, transcripciones y resúmenes. |
+
+### Ajuste fino de OpenRouter
+
+OpenRouter enruta un mismo modelo entre distintos proveedores de infraestructura por detrás, así que cada petición puede comportarse un poco distinto (a veces tarda más, a veces responde vacío) — la app ya reintenta sola cuando esto pasa, pero estas variables ayudan a que falle menos seguido y a que el fallo, cuando pasa, sea rápido y claro:
+
+| Variable | Descripción |
+| --- | --- |
+| `OPENROUTER_MODEL` | El modelo principal. `openrouter/free` es el auto-router gratuito de OpenRouter (rota entre modelos gratis disponibles — variable en calidad y velocidad). Para producción se probó `inclusionai/ling-3.0-flash-fin` y `deepseek/deepseek-v4-flash-0731`, ambos de paga y de costo mínimo (fracciones de centavo por llamada). |
+| `OPENROUTER_FALLBACK_MODELS` | Lista de modelos de respaldo separados por coma (opcional). Si `OPENROUTER_MODEL` falla del lado del servidor (proveedor caído o saturado), OpenRouter prueba estos en orden dentro de la misma petición — cubre el punto débil de un modelo con un solo proveedor detrás. No sustituye los reintentos propios de la app: no detecta una respuesta vacía, un token especial filtrado en el texto, ni un 402 por saldo insuficiente, que siguen dependiendo del reintento normal. |
+| `OPENROUTER_MAX_TOKENS` | Techo de tokens de salida por llamada (por defecto 8000). OpenRouter rechaza la petición de entrada si el saldo de la cuenta no alcanza para cubrir este número al 100%, sin importar cuánto vaya a generar el modelo en realidad — un techo muy alto puede rechazar peticiones aunque el saldo alcance de sobra para la respuesta real. Si empiezas a ver análisis truncados a la mitad en llamadas largas, súbelo (probado hasta 16000 sin problema). |
+| `OPENROUTER_TIMEOUT` | Segundos que se espera una respuesta antes de darse por vencido (por defecto 60, se recomienda 120–240). Llamadas largas y con mucho contenido real tardan más en generar un análisis completo que una llamada corta de prueba — si ves timeouts consistentes en llamadas largas específicamente, súbelo. |
+| `MIN_TRANSCRIPTION_WORDS` | Transcripciones con menos palabras que esto se marcan "no evaluable" sin llamar a la IA (por defecto 10, a propósito muy bajo — solo debe atrapar transcripciones casi vacías, nunca una llamada real por breve que sea). |
+
+Si ves un error de "saldo insuficiente" en los logs, es literal: hay que recargar crédito en [openrouter.ai/settings/credits](https://openrouter.ai/settings/credits). Ninguna de estas variables lo evita, solo hace que la petición quepa mejor en el saldo que sí haya.
 
 ### Límites de solicitudes (rate limiting)
 
