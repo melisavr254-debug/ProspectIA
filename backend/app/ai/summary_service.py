@@ -1,10 +1,15 @@
 import json
+import time
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
 from app.ai.prompt_builder import PromptBuilder
-from app.ai.providers.openrouter_provider import OpenRouterProvider
+from app.ai.providers.openrouter_provider import (
+    OpenRouterInsufficientCreditsError,
+    OpenRouterProvider,
+    OpenRouterResponseError,
+)
 from app.ai.validators.summary_validator import SummaryValidationError, SummaryValidator
 from app.config import MIN_TRANSCRIPTION_WORDS
 from app.utils.logger import logger
@@ -27,13 +32,17 @@ class SummaryService:
     """Builds, requests, and validates an analysis without persistence concerns."""
 
     # OpenRouter routes even a pinned model across different backing
-    # providers per request — the model can produce a response that fails
-    # our validation (e.g. filling in preguntas_no_realizadas on a call
-    # marked non-evaluable, which the schema requires empty) on one
-    # attempt and a clean, valid one on the very next, identical request.
-    # Asking again re-rolls that routing instead of giving up on data the
-    # provider itself would build correctly a moment later.
-    MAX_VALIDATION_RETRIES = 2
+    # providers per request, so both the raw response (timeout, empty,
+    # truncated, a leaked special token — see OpenRouterProvider) and
+    # whether it passes our own validation (e.g. filling in
+    # preguntas_no_realizadas on a call marked non-evaluable) are
+    # non-deterministic across otherwise-identical requests. One shared
+    # attempt budget covers both: OpenRouterProvider.analyze() is a single
+    # attempt on purpose, specifically so retrying here doesn't also
+    # multiply out a second, independent set of provider-level retries on
+    # top of this one (that used to mean up to 9 real requests — 3 of
+    # these times 3 of those — and up to 18 minutes for one analysis).
+    MAX_RETRIES = 2
 
     def __init__(
         self,
@@ -77,9 +86,27 @@ class SummaryService:
 
         prompt = self.build_prompt(call, transcription)
 
-        last_error: SummaryValidationError | None = None
-        for attempt in range(1, self.MAX_VALIDATION_RETRIES + 2):
-            response = self.provider.analyze(prompt)
+        last_error: Exception | None = None
+        for attempt in range(1, self.MAX_RETRIES + 2):
+            try:
+                response = self.provider.analyze(prompt)
+            except OpenRouterResponseError as exc:
+                if isinstance(exc, OpenRouterInsufficientCreditsError):
+                    # Retrying an empty wallet changes nothing — surface it
+                    # immediately instead of burning the rest of the budget.
+                    raise
+
+                last_error = exc
+                logger.warning(
+                    "OpenRouter no completó la solicitud (%s, intento %s/%s): %s",
+                    type(exc).__name__,
+                    attempt,
+                    self.MAX_RETRIES + 1,
+                    exc,
+                )
+                if attempt <= self.MAX_RETRIES:
+                    time.sleep(1)
+                continue
 
             logger.info(
                 "Respuesta estructurada del modelo recibida (%s caracteres)",
@@ -94,9 +121,11 @@ class SummaryService:
                     "La respuesta del modelo no pasó la validación "
                     "(intento %s/%s): %s",
                     attempt,
-                    self.MAX_VALIDATION_RETRIES + 1,
+                    self.MAX_RETRIES + 1,
                     exc,
                 )
+                if attempt <= self.MAX_RETRIES:
+                    time.sleep(1)
 
         assert last_error is not None
         raise last_error

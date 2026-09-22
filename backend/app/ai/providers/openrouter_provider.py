@@ -1,7 +1,6 @@
 import logging
 import json
 import re
-import time
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from typing import Any
 
@@ -86,12 +85,6 @@ class OpenRouterProvider:
     """Sends one prompt to OpenRouter and returns the model response text."""
 
     ANALYSIS_TOOL_NAME = "submit_call_analysis"
-    # OpenRouter routes the same model across different backing providers,
-    # so even with temperature=0 a request can occasionally come back
-    # truncated, ignore the forced tool_choice, or just be slow/overloaded
-    # enough to time out. Retrying the same request is usually enough to
-    # land on a provider instance that completes normally.
-    MAX_RETRIES = 2
 
     def __init__(
         self,
@@ -109,15 +102,15 @@ class OpenRouterProvider:
         self._client = client
 
     def analyze(self, prompt: str) -> str:
-        """Return a structured analysis from an OpenRouter completion.
+        """Send one prompt to OpenRouter and return the raw analysis text.
 
-        Retries automatically when OpenRouter truncates the response
-        (finish_reason == 'length'), doesn't respond in time, reports
-        success but gives back nothing usable (no tool call, no text), or
-        leaks a raw special token into otherwise well-formed content — all
-        have proven to be non-deterministic across otherwise-identical
-        requests, a symptom of OpenRouter routing even a pinned model
-        across different backing providers per attempt.
+        Single attempt, on purpose: retrying lives one layer up, in
+        SummaryService, which needs the exact same attempt budget for both
+        this provider's failures (timeout, empty, truncated, a leaked
+        special token) and its own validation failures. Retrying at both
+        layers independently used to multiply out — 3 provider attempts
+        inside each of 3 validation attempts, up to 9 real requests and
+        18 minutes worst case for one analysis — instead of adding.
         """
         if not prompt or not prompt.strip():
             raise ValueError("El prompt no puede estar vacío")
@@ -125,42 +118,20 @@ class OpenRouterProvider:
         self._validate_settings()
         payload = self._build_payload(prompt)
 
-        last_error: OpenRouterResponseError | None = None
-        for attempt in range(1, self.MAX_RETRIES + 2):
-            try:
-                if self._client:
-                    response = self._post(self._client, payload)
-                else:
-                    with httpx.Client(timeout=self.timeout) as client:
-                        response = self._post(client, payload)
+        if self._client:
+            response = self._post(self._client, payload)
+        else:
+            with httpx.Client(timeout=self.timeout) as client:
+                response = self._post(client, payload)
 
-                content = self._extract_content(response)
-                leaked = _SPECIAL_TOKEN_PATTERN.search(content)
-                if leaked:
-                    raise OpenRouterMalformedResponseError(
-                        f"OpenRouter filtró un token especial en la respuesta: {leaked.group()!r}"
-                    )
+        content = self._extract_content(response)
+        leaked = _SPECIAL_TOKEN_PATTERN.search(content)
+        if leaked:
+            raise OpenRouterMalformedResponseError(
+                f"OpenRouter filtró un token especial en la respuesta: {leaked.group()!r}"
+            )
 
-                return content
-            except (
-                OpenRouterTruncatedResponseError,
-                OpenRouterTimeoutError,
-                OpenRouterEmptyResponseError,
-                OpenRouterMalformedResponseError,
-            ) as exc:
-                last_error = exc
-                logger.warning(
-                    "OpenRouter no completó la solicitud (%s, intento %s/%s); reintentando.",
-                    type(exc).__name__,
-                    attempt,
-                    self.MAX_RETRIES + 1,
-                )
-                if attempt <= self.MAX_RETRIES:
-                    time.sleep(1)
-                continue
-
-        assert last_error is not None
-        raise last_error
+        return content
 
     def _build_payload(self, prompt: str) -> dict[str, Any]:
         """Build an OpenRouter request that requires structured tool arguments.
