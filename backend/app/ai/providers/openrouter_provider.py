@@ -8,6 +8,7 @@ import httpx
 
 from app.config import (
     OPENROUTER_API_KEY,
+    OPENROUTER_MAX_TOKENS,
     OPENROUTER_MODEL,
     OPENROUTER_TIMEOUT,
     OPENROUTER_URL,
@@ -174,7 +175,7 @@ class OpenRouterProvider:
             },
             "parallel_tool_calls": False,
             "temperature": 0,
-            "max_tokens": 28000,
+            "max_tokens": OPENROUTER_MAX_TOKENS,
             "reasoning": {"exclude": True},
         }
 

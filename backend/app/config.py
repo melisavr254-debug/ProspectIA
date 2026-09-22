@@ -30,6 +30,16 @@ OPENROUTER_TIMEOUT = int(
     os.getenv("OPENROUTER_TIMEOUT", "60")
 )
 
+# Techo de tokens de salida por llamada al modelo. OpenRouter rechaza la
+# petición de entrada si el saldo de la cuenta no alcanza para cubrir este
+# número al 100%, sin importar cuánto vaya a generar realmente el modelo
+# — con 28000 (el máximo que admite el esquema) un saldo bajo pero
+# suficiente para el análisis real ya se rechazaba de entrada. Las
+# respuestas reales que hemos visto usan mucho menos que esto.
+OPENROUTER_MAX_TOKENS = int(
+    os.getenv("OPENROUTER_MAX_TOKENS", "8000")
+)
+
 # Transcripciones con menos palabras que esto se marcan "no evaluable" sin
 # llamar a la IA — el prompt fijo (instrucciones + esquema) pesa decenas de
 # miles de caracteres sin importar qué tan corta sea la transcripción, así
