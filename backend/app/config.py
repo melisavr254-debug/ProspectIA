@@ -7,6 +7,20 @@ ENV_PATH = BACKEND_DIR / ".env"
 
 load_dotenv(dotenv_path=ENV_PATH)
 
+
+def _int_env(name: str, default: str) -> int:
+    """Read an int env var, treating unset OR empty-string as "use default".
+
+    docker-compose.yml wires several optional variables through as
+    ``KEY: ${KEY}`` — when KEY isn't set in .env, Compose passes the
+    container an empty string, not a genuinely absent variable. Plain
+    ``os.getenv(name, default)`` only falls back for the latter, so any
+    var wired that way but left blank crashes the app at import time
+    (``int("")``) instead of quietly using the default it looks like it
+    should. ``or`` treats both None and "" the same way.
+    """
+    return int(os.getenv(name) or default)
+
 DATABASE_URL = os.getenv("DATABASE_URL")
 
 AUDIO_STORAGE_PATH = os.getenv("AUDIO_STORAGE_PATH")
@@ -26,9 +40,7 @@ OPENROUTER_URL = os.getenv(
     "https://openrouter.ai/api/v1",
 )
 
-OPENROUTER_TIMEOUT = int(
-    os.getenv("OPENROUTER_TIMEOUT", "60")
-)
+OPENROUTER_TIMEOUT = _int_env("OPENROUTER_TIMEOUT", "60")
 
 # Techo de tokens de salida por llamada al modelo. OpenRouter rechaza la
 # petición de entrada si el saldo de la cuenta no alcanza para cubrir este
@@ -36,9 +48,7 @@ OPENROUTER_TIMEOUT = int(
 # — con 28000 (el máximo que admite el esquema) un saldo bajo pero
 # suficiente para el análisis real ya se rechazaba de entrada. Las
 # respuestas reales que hemos visto usan mucho menos que esto.
-OPENROUTER_MAX_TOKENS = int(
-    os.getenv("OPENROUTER_MAX_TOKENS", "8000")
-)
+OPENROUTER_MAX_TOKENS = _int_env("OPENROUTER_MAX_TOKENS", "8000")
 
 # Transcripciones con menos palabras que esto se marcan "no evaluable" sin
 # llamar a la IA — el prompt fijo (instrucciones + esquema) pesa decenas de
@@ -48,9 +58,7 @@ OPENROUTER_MAX_TOKENS = int(
 # una llamada real, aunque sea un rechazo rápido, ya trae más palabras que
 # esto — solo debe atrapar transcripciones casi vacías, nunca una
 # conversación real por breve que sea.
-MIN_TRANSCRIPTION_WORDS = int(
-    os.getenv("MIN_TRANSCRIPTION_WORDS", "10")
-)
+MIN_TRANSCRIPTION_WORDS = _int_env("MIN_TRANSCRIPTION_WORDS", "10")
 
 
 # Whisper model configuration (faster-whisper)
@@ -58,7 +66,7 @@ WHISPER_MODEL_NAME = os.getenv("WHISPER_MODEL_NAME", "small")
 WHISPER_DEVICE = os.getenv("WHISPER_DEVICE", "cpu")
 WHISPER_COMPUTE_TYPE = os.getenv("WHISPER_COMPUTE_TYPE", "int8")
 WHISPER_LANGUAGE = os.getenv("WHISPER_LANGUAGE", "es")
-WHISPER_BEAM_SIZE = int(os.getenv("WHISPER_BEAM_SIZE", "5"))
+WHISPER_BEAM_SIZE = _int_env("WHISPER_BEAM_SIZE", "5")
 
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD")
@@ -70,15 +78,12 @@ JWT_ALGORITHM = os.getenv(
     "HS256",
 )
 
-JWT_EXPIRE_MINUTES = int(
-    os.getenv("JWT_EXPIRE_MINUTES", "480")
-)
+JWT_EXPIRE_MINUTES = _int_env("JWT_EXPIRE_MINUTES", "480")
 
 
 def _positive_int_from_env(name: str, default: int) -> int:
-    value = os.getenv(name, str(default))
     try:
-        parsed = int(value)
+        parsed = _int_env(name, str(default))
     except ValueError as exc:
         raise ValueError(f"{name} debe ser un entero positivo") from exc
     if parsed < 1:
