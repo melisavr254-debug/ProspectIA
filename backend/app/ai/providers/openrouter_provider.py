@@ -8,6 +8,7 @@ import httpx
 
 from app.config import (
     OPENROUTER_API_KEY,
+    OPENROUTER_FALLBACK_MODELS,
     OPENROUTER_MAX_TOKENS,
     OPENROUTER_MODEL,
     OPENROUTER_TIMEOUT,
@@ -92,12 +93,16 @@ class OpenRouterProvider:
         *,
         api_key: str | None = None,
         model: str | None = None,
+        fallback_models: list[str] | None = None,
         base_url: str = OPENROUTER_URL,
         timeout: int | float = OPENROUTER_TIMEOUT,
         client: httpx.Client | None = None,
     ):
         self.api_key = api_key if api_key is not None else OPENROUTER_API_KEY
         self.model = model if model is not None else OPENROUTER_MODEL
+        self.fallback_models = (
+            fallback_models if fallback_models is not None else OPENROUTER_FALLBACK_MODELS
+        )
         self.endpoint = f"{base_url.rstrip('/')}/chat/completions"
         self.timeout = timeout
         self._client = client
@@ -142,8 +147,18 @@ class OpenRouterProvider:
         reasoning out of the text channel and gives the validator a JSON
         object to check before anything is persisted.
         """
+        # "models" (a list) instead of "model" tells OpenRouter to try the
+        # rest in order if the first one errors out on their end — server
+        # side, within this one request, instead of us finding out only
+        # after our own timeout and starting a whole new request.
+        model_field: dict[str, Any] = (
+            {"models": [self.model, *self.fallback_models]}
+            if self.fallback_models
+            else {"model": self.model}
+        )
+
         return {
-            "model": self.model,
+            **model_field,
             "messages": [
                 {
                     "role": "system",
@@ -436,8 +451,9 @@ class OpenRouterProvider:
             finish_reason = choice.get("finish_reason")
 
             logger.warning(
-                "OpenRouter finish_reason=%r",
+                "OpenRouter finish_reason=%r (modelo respondido=%r)",
                 finish_reason,
+                data.get("model"),
             )
 
             message = choice.get("message") or {}

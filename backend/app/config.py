@@ -35,6 +35,21 @@ OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 
 OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL")
 
+# Modelos de respaldo, separados por coma, probados en orden si el modelo
+# principal falla del lado del servidor (proveedor caído, saturado, etc.).
+# OpenRouter lo maneja él mismo dentro de la misma petición cuando se manda
+# el campo "models" (lista) en vez de "model" (uno solo) — cubre el punto
+# débil de un modelo con un solo proveedor de infraestructura detrás (p.
+# ej. Ling Fin siempre nos ha respondido desde DeepInfra únicamente). No
+# sustituye nuestros propios reintentos: esto no detecta una respuesta
+# "vacía", con un token filtrado, o un 402 por saldo — esas siguen
+# dependiendo del reintento en SummaryService.
+OPENROUTER_FALLBACK_MODELS = [
+    model.strip()
+    for model in os.getenv("OPENROUTER_FALLBACK_MODELS", "").split(",")
+    if model.strip()
+]
+
 OPENROUTER_URL = os.getenv(
     "OPENROUTER_URL",
     "https://openrouter.ai/api/v1",
