@@ -61,7 +61,16 @@ class SummaryValidatorTests(unittest.TestCase):
 
         payload = validator.validate(analysis)
 
-        self.assertEqual(payload["resumen_para_crm"], "Resumen listo para CRM")
+        # Non-evaluable calls always get resumen_para_crm rebuilt from the
+        # structured fields (see test_validate_..._for_non_evaluable_call
+        # below) rather than keeping whatever the model wrote verbatim —
+        # what this test actually covers is the markdown-fence parsing and
+        # the resumen_ejecutivo/proxima_accion aliasing.
+        self.assertIn("DATOS DE IDENTIFICACIÓN", payload["resumen_para_crm"])
+        self.assertIn(
+            "Motivo: La llamada no contiene información suficiente.",
+            payload["resumen_para_crm"],
+        )
         self.assertEqual(payload["resumen_ejecutivo"], "Resumen ejecutivo")
         self.assertEqual(payload["proxima_accion"], "Agendar seguimiento")
 
@@ -121,8 +130,31 @@ class SummaryValidatorTests(unittest.TestCase):
 
         payload = validator.validate(analysis)
 
+        # A non-evaluable call always gets resumen_para_crm rebuilt from
+        # the structured fields (identification + diagnosis only) instead
+        # of keeping whatever the model wrote — even a well-formed-looking
+        # one, since a model will sometimes still write out the scored
+        # sections (filters, flags, coverage) zeroed out instead of
+        # omitting them, which reads as a real evaluation when it isn't.
         self.assertFalse(payload["diagnostico_prospecto"]["llamada_evaluable"])
-        self.assertEqual(payload["resumen_para_crm"], "DATOS DE IDENTIFICACIÓN\nSetter: Melisa | Prospecto: Melisa | Empresa: N/A\nTeléfono: +522331191530 | Fecha: 06/08/2026 | Hora: 17:14 | Duración: 00:15\n\nDIAGNÓSTICO DEL PROSPECTO\nInformación insuficiente – Llamada no evaluable.\nMotivo: La transcripción corresponde a una prueba técnica de conectividad de audio (backend/frontend), no a una conversación comercial de calificación. La duración registrada es de 15 segundos, insuficiente para abordar cualquier pregunta de evaluación.")
+        self.assertEqual(
+            payload["resumen_para_crm"],
+            "DATOS DE IDENTIFICACIÓN\n"
+            "Fecha de llamada: 06/08/2026\n"
+            "Hora de inicio: 17:14\n"
+            "Duración aproximada: 00:15\n"
+            "Setter: Melisa\n"
+            "Prospecto: Melisa\n"
+            "Empresa: N/A\n"
+            "Teléfono: +522331191530\n"
+            "\n"
+            "DIAGNÓSTICO DEL PROSPECTO\n"
+            "Información insuficiente – Llamada no evaluable\n"
+            "Motivo: La transcripción corresponde a una prueba técnica de conectividad de audio "
+            "(backend/frontend), no a una conversación comercial de calificación. "
+            "La duración registrada es de 15 segundos, insuficiente para abordar "
+            "cualquier pregunta de evaluación.",
+        )
         self.assertEqual(payload.get("resumen_ejecutivo"), "")
         self.assertEqual(payload.get("proxima_accion"), "")
 
@@ -234,40 +266,73 @@ class SummaryValidatorTests(unittest.TestCase):
         self.assertIn("RED FLAGS", result["resumen_para_crm"])
 
     def test_validate_collapses_crm_summary_duplicated_by_the_model(self) -> None:
+        # Deduplication only matters where the model's own resumen_para_crm
+        # can still be kept — for an evaluable call. A non-evaluable one
+        # always gets it rebuilt regardless (see the two tests above), so
+        # a duplicated one there would never reach this logic in the
+        # first place.
         validator = SummaryValidator()
         single_copy = (
             "DATOS DE IDENTIFICACIÓN\n"
-            "Setter: Melisa | Prospecto: Melisa | Empresa: N/A\n"
-            "Teléfono: +522331191530 | Fecha: 06/08/2026 | Hora: 17:14 | Duración: 00:15\n\n"
+            "Fecha de llamada: 25/08/2026\n"
+            "Setter: admin | Prospecto: Abimelec | Empresa: N/A\n\n"
             "DIAGNÓSTICO DEL PROSPECTO\n"
-            "Información insuficiente – Llamada no evaluable."
+            "Dudoso - 8 Green Flags de 15 preguntas"
         )
+        questions = [
+            {
+                "codigo_pregunta": f"{group}.{number}",
+                "filtro": "Problema" if group == 1 else "Preparación" if group == 2 else "Personalidad",
+                "pregunta": f"Pregunta {group}.{number}",
+                "clasificacion": "Green Flag",
+                "evidencia": "Se mencionó en la llamada",
+                "justificacion": "Justificación de prueba",
+                "puntuacion": 1,
+            }
+            for group in range(1, 4)
+            for number in range(1, 6)
+        ]
         analysis_payload = {
             "datos_identificacion": {
-                "setter": "Melisa",
-                "prospecto": "Melisa",
+                "fecha_llamada": "25/08/2026",
+                "hora_inicio": "17:40",
+                "duracion_aproximada": "07:22",
+                "setter": "admin",
+                "prospecto": "Abimelec",
                 "empresa": "N/A",
                 "telefono": "+522331191530",
-                "fecha_llamada": "06/08/2026",
-                "hora_inicio": "17:14",
-                "duracion_aproximada": "00:15",
             },
             "diagnostico_prospecto": {
-                "llamada_evaluable": False,
-                "motivo_no_evaluable": "La transcripción no contiene información suficiente.",
-                "puntuacion_total": 0,
+                "llamada_evaluable": True,
+                "motivo_no_evaluable": "",
+                "puntuacion_total": 8,
                 "total_preguntas": 15,
-                "diagnostico": "Información insuficiente – Llamada no evaluable",
+                "diagnostico": "Dudoso",
                 "interpretacion": "",
-                "green_flags": [],
+                "green_flags": [q["codigo_pregunta"] for q in questions],
                 "red_flags": [],
                 "preguntas_no_realizadas": [],
                 "informacion_insuficiente": [],
             },
-            "puntuacion_por_filtro": [],
-            "preguntas_evaluadas": [],
-            "resumen_general": "",
-            "proxima_accion_sugerida": "",
+            "puntuacion_por_filtro": [
+                {"filtro": "Problema", "green_flags": 5, "total_preguntas": 5},
+                {"filtro": "Preparación", "green_flags": 5, "total_preguntas": 5},
+                {"filtro": "Personalidad", "green_flags": 5, "total_preguntas": 5},
+            ],
+            "preguntas_evaluadas": questions,
+            "calificacion_setter": {
+                "preguntas_realizadas": 15,
+                "preguntas_no_realizadas": 0,
+                "preguntas_abordadas_parcialmente": 0,
+                "porcentaje_cobertura": 100,
+                "preguntas_importantes_no_cubiertas": [],
+                "observaciones": "",
+                "recomendaciones": [],
+            },
+            "resumen_general": "Resumen ejecutivo de prueba.",
+            "resumen_ejecutivo": "Resumen ejecutivo de prueba.",
+            "proxima_accion_sugerida": "Agendar seguimiento.",
+            "proxima_accion": "Agendar seguimiento.",
             "resumen_para_crm": f"{single_copy}\n\n{single_copy}",
         }
 

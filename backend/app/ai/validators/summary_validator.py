@@ -158,6 +158,23 @@ class SummaryValidator:
 
     @classmethod
     def _normalize_crm_summary(cls, payload: dict[str, Any]) -> None:
+        diagnosis = payload.get("diagnostico_prospecto")
+        is_evaluable = (
+            isinstance(diagnosis, Mapping) and diagnosis.get("llamada_evaluable") is True
+        )
+
+        if not is_evaluable:
+            # A non-evaluable call has nothing genuine to put in the score,
+            # flags, question-coverage, or CRM-action sections — but the
+            # model isn't always told (or doesn't always follow) that
+            # loudly enough, and can still write a full-looking CRM
+            # summary with those sections zeroed out instead of omitted.
+            # That passes as "well-formed" to the check below, so for this
+            # case skip trusting the model's own text and always use our
+            # own short template (identification + diagnosis only).
+            payload["resumen_para_crm"] = cls._build_crm_summary(payload)
+            return
+
         summary = payload.get("resumen_para_crm")
 
         if not isinstance(summary, str):
