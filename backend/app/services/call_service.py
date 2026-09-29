@@ -90,6 +90,7 @@ class CallService:
         except HTTPException:
             raise
         except OSError as exc:
+            logger.exception("Error guardando el audio de la llamada %s", call_id)
             raise HTTPException(
                 status_code=500,
                 detail="No fue posible guardar el audio",
@@ -98,6 +99,7 @@ class CallService:
         try:
             transcription = self.whisper_service.transcribe(str(audio.path))
         except Exception as exc:
+            logger.exception("Error transcribiendo el audio de la llamada %s", call_id)
             self.audio_service.delete(audio.path)
             raise HTTPException(
                 status_code=500,
@@ -115,6 +117,7 @@ class CallService:
                 transcription=transcription.text,
             )
         except Exception as exc:
+            logger.exception("Error actualizando la llamada %s tras transcribir", call_id)
             self.audio_service.delete(audio.path)
             raise HTTPException(
                 status_code=500,

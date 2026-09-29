@@ -341,7 +341,10 @@ export default function AudioRecorder({
       );
 
       if (!response.ok) {
-        throw new Error("No fue posible procesar la llamada.");
+        const errorBody = await response.json().catch(() => ({}));
+        const error = new Error(errorBody.detail || "No fue posible procesar la llamada.");
+        error.isServerDetail = Boolean(errorBody.detail);
+        throw error;
       }
 
       const data = await response.json().catch(() => ({}));
@@ -358,7 +361,12 @@ export default function AudioRecorder({
       console.error(error);
       if (isMountedRef.current) {
         dispatch({ type: "messageType", value: "danger" });
-        dispatch({ type: "message", value: "No fue posible procesar la llamada. Revisa los datos e inténtalo de nuevo." });
+        dispatch({
+          type: "message",
+          value: error.isServerDetail
+            ? error.message
+            : "No fue posible procesar la llamada. Revisa los datos e inténtalo de nuevo.",
+        });
       }
     } finally {
       if (uploadAbortControllerRef.current === controller) {
