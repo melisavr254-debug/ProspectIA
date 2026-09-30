@@ -2391,6 +2391,22 @@ textarea {
     font-size: 18px;
   }
 
+  /* Detalle de llamada, Audio Grabado: menos aire entre tarjetas y menos
+     relleno de la caja anidada del reproductor (.preview-card ya va
+     dentro de un .content-card con su propio padding). */
+  .main-column {
+    gap: 14px;
+  }
+
+  .preview-card {
+    padding: 12px 14px;
+    margin-top: 4px;
+  }
+
+  .preview-card-header {
+    margin-bottom: 10px;
+  }
+
   .recorder-timer {
     font-size: 24px;
   }
