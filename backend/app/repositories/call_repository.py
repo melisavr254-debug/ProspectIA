@@ -43,6 +43,72 @@ class CallRepository:
                 )
                 return cursor.fetchone()
 
+    def update_metadata(
+        self,
+        *,
+        call_id: int,
+        prospect_name: str,
+        phone: str,
+        company: str,
+        call_datetime: datetime,
+        initial_notes: str | None,
+        user_id: int | None = None,
+    ):
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                if user_id is None:
+                    cursor.execute(
+                        """
+                        UPDATE calls
+                        SET prospect_name = %s, phone = %s, company = %s,
+                            call_datetime = %s, initial_notes = %s,
+                            updated_at = CURRENT_TIMESTAMP
+                        WHERE id = %s
+                        RETURNING id, prospect_name, phone, company, setter, call_datetime, status;
+                        """,
+                        (prospect_name, phone, company, call_datetime, initial_notes, call_id),
+                    )
+                else:
+                    cursor.execute(
+                        """
+                        UPDATE calls
+                        SET prospect_name = %s, phone = %s, company = %s,
+                            call_datetime = %s, initial_notes = %s,
+                            updated_at = CURRENT_TIMESTAMP
+                        WHERE id = %s AND user_id = %s
+                        RETURNING id, prospect_name, phone, company, setter, call_datetime, status;
+                        """,
+                        (prospect_name, phone, company, call_datetime, initial_notes, call_id, user_id),
+                    )
+
+                return cursor.fetchone()
+
+    def mark_recording_start(self, call_id: int, user_id: int | None = None):
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                if user_id is None:
+                    cursor.execute(
+                        """
+                        UPDATE calls
+                        SET call_datetime = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+                        WHERE id = %s
+                        RETURNING id, call_datetime;
+                        """,
+                        (call_id,),
+                    )
+                else:
+                    cursor.execute(
+                        """
+                        UPDATE calls
+                        SET call_datetime = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+                        WHERE id = %s AND user_id = %s
+                        RETURNING id, call_datetime;
+                        """,
+                        (call_id, user_id),
+                    )
+
+                return cursor.fetchone()
+
     def get_by_id(self, call_id: int, user_id: int | None = None):
         with get_connection() as conn:
             with conn.cursor() as cursor:

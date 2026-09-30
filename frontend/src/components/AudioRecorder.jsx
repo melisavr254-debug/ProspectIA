@@ -26,6 +26,7 @@ const roundedRect = (ctx, x, y, width, height, radius) => {
 
 const initialRecorderState = {
   recording: false,
+  paused: false,
   audioUrl: "",
   savedAudioUrl: "",
   savedFilename: "",
@@ -42,8 +43,10 @@ function recorderReducer(state, action) {
 
 export default function AudioRecorder({
   callId,
+  onEnsureCall,
   onProcessingStarted,
   onAnalysisReady,
+  onRecordingStarted,
 }) {
   const mediaRecorderRef = useRef(null);
   const chunksRef = useRef([]);
@@ -55,17 +58,24 @@ export default function AudioRecorder({
   const audioContextRef = useRef(null);
   const animationRef = useRef(null);
   const canvasRef = useRef(null);
+  const activeCallIdRef = useRef(callId || null);
 
   const [state, dispatch] = useReducer(recorderReducer, initialRecorderState);
-  const { recording, audioUrl, savedAudioUrl, savedFilename, processing, message, messageType, seconds } = state;
+  const { recording, paused, audioUrl, savedAudioUrl, savedFilename, processing, message, messageType, seconds } = state;
 
   const phase = recording
-    ? "recording"
+    ? (paused ? "paused" : "recording")
     : processing
     ? "processing"
     : savedAudioUrl
     ? "completed"
     : "idle";
+
+  useEffect(() => {
+    if (callId) {
+      activeCallIdRef.current = callId;
+    }
+  }, [callId]);
 
   useEffect(() => {
     return () => {
@@ -82,13 +92,17 @@ export default function AudioRecorder({
     }
   };
 
-  const startTimer = () => {
-    dispatch({ type: "seconds", value: 0 });
+  const resumeTimer = () => {
     stopTimer();
 
     intervalRef.current = setInterval(() => {
       dispatch({ type: "tick" });
     }, 1000);
+  };
+
+  const startTimer = () => {
+    dispatch({ type: "seconds", value: 0 });
+    resumeTimer();
   };
 
   const stopMicrophone = () => {
@@ -118,7 +132,7 @@ export default function AudioRecorder({
       uploadAbortControllerRef.current?.abort();
 
       const mediaRecorder = mediaRecorderRef.current;
-      if (mediaRecorder?.state === "recording") {
+      if (mediaRecorder && (mediaRecorder.state === "recording" || mediaRecorder.state === "paused")) {
         mediaRecorder.onstop = null;
         mediaRecorder.stop();
       }
@@ -218,16 +232,49 @@ export default function AudioRecorder({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const markRecordingStart = async () => {
+    const id = activeCallIdRef.current;
+    if (!id) return;
+
+    try {
+      const response = await apiFetch(`${API_URL}/api/calls/${id}/start`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${getToken()}`,
+        },
+      });
+
+      if (!response.ok) return;
+
+      const data = await response.json();
+      onRecordingStarted?.(data);
+    } catch {
+      // La hora exacta de inicio es un detalle informativo — si esto falla,
+      // la grabación sigue su curso con la hora que ya tenía la llamada.
+    }
+  };
+
   const startRecording = async () => {
     try {
       if (processing) {
         return;
       }
 
-      if (!callId) {
-        dispatch({ type: "messageType", value: "danger" });
-        dispatch({ type: "message", value: "Primero registra la llamada para iniciar la grabación." });
-        return;
+      let id = activeCallIdRef.current;
+
+      if (!id) {
+        dispatch({ type: "messageType", value: "info" });
+        dispatch({ type: "message", value: "Preparando grabación…" });
+
+        id = await onEnsureCall?.();
+
+        if (!id) {
+          dispatch({ type: "messageType", value: "danger" });
+          dispatch({ type: "message", value: "No se pudo iniciar la llamada. Intenta de nuevo." });
+          return;
+        }
+
+        activeCallIdRef.current = id;
       }
 
       dispatch({ type: "message", value: "" });
@@ -251,6 +298,10 @@ export default function AudioRecorder({
 
       streamRef.current = stream;
       setupWaveform(stream);
+
+      // Se marca justo aquí, ya con permiso de micrófono concedido — es el
+      // momento más preciso de "empezar a grabar" que se puede capturar.
+      void markRecordingStart();
 
       const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
         ? "audio/webm;codecs=opus"
@@ -288,6 +339,7 @@ export default function AudioRecorder({
 
       mediaRecorder.start();
       dispatch({ type: "recording", value: true });
+      dispatch({ type: "paused", value: false });
       startTimer();
     } catch (error) {
       console.error(error);
@@ -300,10 +352,46 @@ export default function AudioRecorder({
     }
   };
 
+  const pauseRecording = () => {
+    try {
+      if (mediaRecorderRef.current?.state === "recording") {
+        mediaRecorderRef.current.pause();
+        dispatch({ type: "paused", value: true });
+        stopTimer();
+
+        if (animationRef.current) {
+          cancelAnimationFrame(animationRef.current);
+          animationRef.current = null;
+        }
+      }
+    } catch (error) {
+      console.error(error);
+      dispatch({ type: "messageType", value: "danger" });
+      dispatch({ type: "message", value: "No se pudo pausar la grabación." });
+    }
+  };
+
+  const resumeRecording = () => {
+    try {
+      if (mediaRecorderRef.current?.state === "paused") {
+        mediaRecorderRef.current.resume();
+        dispatch({ type: "paused", value: false });
+        resumeTimer();
+        animationRef.current = requestAnimationFrame(drawWaveform);
+      }
+    } catch (error) {
+      console.error(error);
+      dispatch({ type: "messageType", value: "danger" });
+      dispatch({ type: "message", value: "No se pudo reanudar la grabación." });
+    }
+  };
+
   const stopRecording = () => {
-    if (mediaRecorderRef.current?.state === "recording" && recording) {
-      mediaRecorderRef.current.stop();
+    const mediaRecorder = mediaRecorderRef.current;
+    if (mediaRecorder && (mediaRecorder.state === "recording" || mediaRecorder.state === "paused") && recording) {
+      mediaRecorder.stop();
       dispatch({ type: "recording", value: false });
+      dispatch({ type: "paused", value: false });
       dispatch({ type: "processing", value: true });
       onProcessingStarted?.();
       stopTimer();
@@ -311,7 +399,9 @@ export default function AudioRecorder({
   };
 
   const uploadAudio = async (blob) => {
-    if (!callId) {
+    const id = activeCallIdRef.current;
+
+    if (!id) {
       dispatch({ type: "messageType", value: "danger" });
       dispatch({ type: "message", value: "Registra la llamada antes de guardar el audio." });
       return;
@@ -330,7 +420,7 @@ export default function AudioRecorder({
 
     try {
       const response = await apiFetch(
-        `${API_URL}/api/calls/${callId}/audio`,
+        `${API_URL}/api/calls/${id}/audio`,
         {
           method: "POST",
           headers: {
@@ -381,10 +471,12 @@ export default function AudioRecorder({
 
   return (
     <section className="recording-panel content-card recording-card">
-      {(phase === "idle" || phase === "recording") && (
+      {(phase === "idle" || phase === "recording" || phase === "paused") && (
         <div className="waveform-shell compact">
           <div className="waveform-title-row">
-            <p className="waveform-title">Grabación de audio</p>
+            <p className="waveform-title">
+              Grabación de audio{phase === "paused" && " — en pausa"}
+            </p>
           </div>
 
           <div className="recording-timer-center" aria-live="polite">
@@ -420,9 +512,23 @@ export default function AudioRecorder({
             ▶
           </button>
         ) : phase === "recording" ? (
-          <button type="button" className="control-btn stop" onClick={stopRecording} aria-label="Detener grabación">
-            ■
-          </button>
+          <>
+            <button type="button" className="control-btn pause" onClick={pauseRecording} aria-label="Pausar grabación">
+              ⏸
+            </button>
+            <button type="button" className="control-btn stop" onClick={stopRecording} aria-label="Detener grabación">
+              ■
+            </button>
+          </>
+        ) : phase === "paused" ? (
+          <>
+            <button type="button" className="control-btn play" onClick={resumeRecording} aria-label="Reanudar grabación">
+              ▶
+            </button>
+            <button type="button" className="control-btn stop" onClick={stopRecording} aria-label="Detener grabación">
+              ■
+            </button>
+          </>
         ) : null}
       </div>
 

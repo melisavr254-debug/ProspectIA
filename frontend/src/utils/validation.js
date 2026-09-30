@@ -63,6 +63,28 @@ function validatePhone(value) {
   return result;
 }
 
+// Valida un solo campo del formulario de llamada — usado por el wizard de
+// un paso a la vez (CallQuickForm), donde cada paso solo conoce su propio
+// campo. Misma lógica que validateCallForm, sin repetir las reglas.
+export function validateCallField(key, value) {
+  switch (key) {
+    case "prospect_name":
+      return validatePersonName(value, "El nombre del prospecto");
+    case "phone":
+      return validatePhone(value);
+    case "company":
+      return validateCompany(value);
+    case "initial_notes":
+      return normalize(value)
+        ? validateSafeText(value, "Las observaciones iniciales")
+        : { value: "", error: "" };
+    case "call_datetime":
+      return { value: value || "", error: "" };
+    default:
+      return { value, error: "" };
+  }
+}
+
 export function validateCallForm(formData) {
   const prospect = validatePersonName(formData.prospect_name, "El nombre del prospecto");
   const company = validateCompany(formData.company);

@@ -360,6 +360,95 @@ textarea {
   -webkit-backdrop-filter: blur(18px);
 }
 
+.error-boundary-screen {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
+}
+
+.error-boundary-card {
+  max-width: 420px;
+  text-align: center;
+}
+
+.error-boundary-card .btn-primary {
+  margin-top: 12px;
+}
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 50;
+}
+
+.modal-box {
+  width: 100%;
+  max-width: 560px;
+  max-height: 90vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.modal-box-compact {
+  max-width: 360px;
+}
+
+.quick-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.quick-form-progress {
+  font-size: 12px;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.quick-form-question {
+  font-size: 16px;
+}
+
+.quick-form-question input,
+.quick-form-question textarea {
+  font-weight: 400;
+}
+
+.quick-form-error {
+  color: #dc2626;
+  font-size: 14px;
+  margin: 0;
+}
+
+.quick-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.quick-form-skip {
+  align-self: center;
+  background: none;
+  border: none;
+  color: #64748b;
+  font-size: 13px;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 4px;
+}
+
 .page-empty-state {
   display: flex;
   flex-direction: column;
@@ -802,6 +891,11 @@ textarea {
 .control-btn.stop {
   background: #dc2626;
   box-shadow: 0 12px 24px rgba(220, 38, 38, 0.22);
+}
+
+.control-btn.pause {
+  background: #d97706;
+  box-shadow: 0 12px 24px rgba(217, 119, 6, 0.22);
 }
 
 .preview-card {

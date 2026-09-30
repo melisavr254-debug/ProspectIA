@@ -15,7 +15,8 @@ from app.repositories.call_repository import CallRepository
 from app.schemas.audio_response import AudioResponse
 from app.schemas.call_detail_response import CallDetailResponse
 from app.schemas.call_response import CallResponse
-from app.schemas.call_schema import CallCreate
+from app.schemas.call_schema import CallCreate, CallUpdate
+from app.schemas.call_start_response import CallStartResponse
 from app.schemas.call_history_response import CallHistoryResponse
 from app.schemas.summary_response import SummaryResponse
 from app.services.audio_service import AudioMetadata, AudioService
@@ -63,6 +64,49 @@ class CallService:
             status=row[6],
             message="Llamada registrada correctamente",
         )
+
+    def update_call(
+        self,
+        call_id: int,
+        call: CallUpdate,
+        current_user: dict,
+    ) -> CallResponse:
+        user_id = None if current_user["role"] == "admin" else current_user["user_id"]
+        call_datetime = call.call_datetime or datetime.now()
+        company = call.company or "N/A"
+        row = self.repository.update_metadata(
+            call_id=call_id,
+            prospect_name=call.prospect_name,
+            phone=call.phone,
+            company=company,
+            call_datetime=call_datetime,
+            initial_notes=call.initial_notes,
+            user_id=user_id,
+        )
+        if not row:
+            raise HTTPException(status_code=404, detail="No existe la llamada registrada")
+
+        return CallResponse(
+            id=row[0],
+            prospect_name=row[1],
+            phone=row[2],
+            company=row[3],
+            setter=row[4],
+            call_datetime=row[5],
+            status=row[6],
+            message="Datos de la llamada actualizados correctamente",
+        )
+
+    def mark_recording_start(
+        self,
+        call_id: int,
+        user_id: int | None = None,
+    ) -> CallStartResponse:
+        row = self.repository.mark_recording_start(call_id, user_id=user_id)
+        if not row:
+            raise HTTPException(status_code=404, detail="No existe la llamada registrada")
+
+        return CallStartResponse(id=row[0], call_datetime=row[1])
 
     def upload_audio(
         self,

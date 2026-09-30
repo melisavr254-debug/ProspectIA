@@ -4,12 +4,14 @@ import Sidebar from "./components/Sidebar";
 import Panel from "./components/Panel";
 import WorkflowPanel from "./components/WorkflowPanel";
 import CallRegister from "./components/CallRegister";
+import CallQuickForm from "./components/CallQuickForm";
 import AudioRecorder from "./components/AudioRecorder";
 import ProtectedAudioPlayer from "./components/ProtectedAudioPlayer";
 import CallHistory from "./components/CallHistory";
 import ExpandableListCard from "./components/ExpandableListCard";
 import AccountSettings from "./components/AccountSettings";import AdminUsers from "./components/AdminUsers";
 import { API_URL } from "./config/api";
+import { PLACEHOLDER_PROSPECT_NAME, PLACEHOLDER_PHONE } from "./config/callPlaceholders";
 import {apiFetch,getToken,isAuthenticated,logout,getUsername,getRole,} from "./utils/auth";
 import {classificationClass,createSafeFilename,diagnosisClass,getAnalysisViewModel,getItemText,} from "./utils/analysis";
 import "./App.css";
@@ -50,9 +52,11 @@ const initialAppState = {
   copyStatus: "",
   showCRMDetails: false,
   expandedSections: {},
-  currentStep: "register",
+  currentStep: "record",
   activeView: getViewFromPath(window.location.pathname),
   isProcessing: false,
+  showMetadataForm: false,
+  showRecordingEndModal: false,
 };
 
 function appReducer(state, action) {
@@ -90,11 +94,13 @@ function appReducer(state, action) {
       currentCall: null,
       analysisResult: null,
       isHistoryView: false,
-      currentStep: "register",
+      currentStep: "record",
       activeView: action.view,
       isProcessing: false,
       expandedSections: {},
       showCRMDetails: false,
+      showMetadataForm: false,
+      showRecordingEndModal: false,
     };
   }
   if (action.type === "callCreated") {
@@ -108,10 +114,25 @@ function appReducer(state, action) {
       isProcessing: false,
       expandedSections: {},
       showCRMDetails: false,
+      showMetadataForm: false,
+      showRecordingEndModal: false,
+    };
+  }
+  if (action.type === "callUpdated") {
+    return {
+      ...state,
+      currentCall: { ...state.currentCall, ...action.call },
     };
   }
   if (action.type === "analysisReady") return { ...state, isProcessing: false, analysisResult: action.result, expandedSections: {}, showCRMDetails: false, currentStep: "summary" };
-  if (action.type === "processingStarted") return { ...state, isProcessing: true, currentStep: "process" };
+  if (action.type === "processingStarted") {
+    return {
+      ...state,
+      isProcessing: true,
+      currentStep: "process",
+      showRecordingEndModal: state.currentCall?.prospect_name === PLACEHOLDER_PROSPECT_NAME,
+    };
+  }
   return { ...state, [action.type]: action.value };
 }
 
@@ -149,6 +170,8 @@ function App() {
     currentStep,
     activeView,
     isProcessing,
+    showMetadataForm,
+    showRecordingEndModal,
   } = state;
 
 
@@ -405,8 +428,45 @@ const handleNewCall = () => {
     }
   };
 
-  const handleCallCreated = (call) => {
-    dispatch({ type: "callCreated", call });
+  const ensureCall = async () => {
+    if (currentCall?.id) {
+      return currentCall.id;
+    }
+
+    try {
+      const response = await apiFetch(`${API_URL}/api/calls`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${getToken()}`,
+        },
+        body: JSON.stringify({
+          prospect_name: PLACEHOLDER_PROSPECT_NAME,
+          phone: PLACEHOLDER_PHONE,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error("No se pudo iniciar la llamada.");
+      }
+
+      const data = await response.json();
+      dispatch({ type: "callCreated", call: data });
+      return data.id;
+    } catch (error) {
+      console.error(error);
+      return null;
+    }
+  };
+
+  const handleCallMetadataSaved = (updatedCall) => {
+    dispatch({ type: "callUpdated", call: updatedCall });
+    dispatch({ type: "showMetadataForm", value: false });
+    dispatch({ type: "showRecordingEndModal", value: false });
+
+    if (analysisResult?.summary?.status === "analyzed") {
+      void handleRetryAnalysis();
+    }
   };
 
 const handleSelectCall = async (callId,signal,shouldNavigate = true,useSelectionGuard = true) => {
@@ -624,12 +684,8 @@ useEffect(() => {
               />
             )}
 
-            {activeView === "new-call" && !currentCall && (
-              <CallRegister onCallCreated={handleCallCreated} />
-            )}
-
             {(
-              (activeView === "new-call" && currentCall && !callId) ||
+              activeView === "new-call" ||
               (activeView === "history" && currentCall && callId)
             ) && (
               <>
@@ -649,30 +705,58 @@ useEffect(() => {
                   </button>
                 )}
 
-                <section className="content-card call-summary">
-                  <div className="card-title-row">
-                    <h2>Detalle de llamada</h2>
-                  </div>
+                {currentCall && (
+                  <section className="content-card call-summary">
+                    <div className="card-title-row">
+                      <h2>Detalle de llamada</h2>
 
-                  <div className="summary-grid">
-                    <p>
-                      <strong>ID:</strong> {currentCall.id}
-                    </p>
+                      {!isHistoryView && (
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={() =>
+                            dispatch({ type: "showMetadataForm", value: !showMetadataForm })
+                          }
+                        >
+                          {currentCall.prospect_name === PLACEHOLDER_PROSPECT_NAME
+                            ? "Completar datos del prospecto"
+                            : showMetadataForm
+                            ? "Ocultar"
+                            : "Editar datos"}
+                        </button>
+                      )}
+                    </div>
 
-                    <p>
-                      <strong>Prospecto:</strong> {currentCall.prospect_name}
-                    </p>
+                    <div className="summary-grid">
+                      <p>
+                        <strong>ID:</strong> {currentCall.id}
+                      </p>
 
-                    <p>
-                      <strong>Teléfono:</strong> {currentCall.phone}
-                    </p>
+                      <p>
+                        <strong>Prospecto:</strong>{" "}
+                        {currentCall.prospect_name === PLACEHOLDER_PROSPECT_NAME
+                          ? "Sin datos aún"
+                          : currentCall.prospect_name}
+                      </p>
 
-                    <p>
-                      <strong>Empresa:</strong>{" "}
-                      {currentCall.company || "N/A"}
-                    </p>
-                  </div>
-                </section>
+                      <p>
+                        <strong>Teléfono:</strong>{" "}
+                        {currentCall.phone === PLACEHOLDER_PHONE ? "—" : currentCall.phone}
+                      </p>
+
+                      <p>
+                        <strong>Empresa:</strong>{" "}
+                        {currentCall.company && currentCall.company !== "N/A"
+                          ? currentCall.company
+                          : "N/A"}
+                      </p>
+                    </div>
+                  </section>
+                )}
+
+                {!isHistoryView && currentCall && showMetadataForm && (
+                  <CallRegister call={currentCall} onSaved={handleCallMetadataSaved} />
+                )}
 
                 {isHistoryView ? (
                   currentCall.audio_filename && (
@@ -694,11 +778,27 @@ useEffect(() => {
                   )
                 ) : (
                   <AudioRecorder
-                    callId={currentCall.id}
-                    prospectName={currentCall.prospect_name}
+                    callId={currentCall?.id ?? null}
+                    prospectName={currentCall?.prospect_name}
+                    onEnsureCall={ensureCall}
                     onProcessingStarted={handleProcessingStarted}
                     onAnalysisReady={handleAnalysisReady}
+                    onRecordingStarted={(data) => dispatch({ type: "callUpdated", call: data })}
                   />
+                )}
+
+                {!isHistoryView && currentCall && showRecordingEndModal && (
+                  <div className="modal-overlay" role="dialog" aria-modal="true">
+                    <div className="modal-box modal-box-compact content-card">
+                      <CallQuickForm
+                        call={currentCall}
+                        onSaved={handleCallMetadataSaved}
+                        onSkip={() =>
+                          dispatch({ type: "showRecordingEndModal", value: false })
+                        }
+                      />
+                    </div>
+                  </div>
                 )}
 
                 {analysisResult?.summary && (

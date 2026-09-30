@@ -114,8 +114,14 @@ export default function ProtectedAudioPlayer({
     setDownloading(true);
     setError("");
 
+    // Un audio grande en una conexión lenta puede tardar, pero nunca debe
+    // dejar el botón en "Descargando…" para siempre — a los 2 minutos se
+    // cancela y se muestra un error en vez de quedarse colgado.
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 120_000);
+
     try {
-      const { blob, response } = await fetchProtectedAudio(downloadUrl);
+      const { blob, response } = await fetchProtectedAudio(downloadUrl, controller.signal);
       const objectUrl = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = objectUrl;
@@ -126,9 +132,14 @@ export default function ProtectedAudioPlayer({
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
     } catch (requestError) {
       if (mountedRef.current) {
-        setError(requestError.message || "No se pudo descargar el audio.");
+        setError(
+          requestError.name === "AbortError"
+            ? "La descarga tardó demasiado y se canceló. Intenta de nuevo."
+            : requestError.message || "No se pudo descargar el audio."
+        );
       }
     } finally {
+      window.clearTimeout(timeoutId);
       downloadingRef.current = false;
       if (mountedRef.current) setDownloading(false);
     }

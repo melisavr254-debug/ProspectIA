@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from fastapi import UploadFile
 from starlette.datastructures import Headers
 
+from app.schemas.call_schema import CallUpdate
 from app.services.call_service import CallService
 
 
@@ -176,3 +177,82 @@ def test_download_audio_uses_prospect_name_and_date_in_response_filename():
     response = service.download_audio(5, user_id=1)
 
     assert response.filename == "ana_maria_lopez_25-08-2026.webm"
+
+
+def test_update_call_fills_in_the_real_prospect_data_after_a_quick_start():
+    class UpdateRepository:
+        def __init__(self):
+            self.received_kwargs = None
+
+        def update_metadata(self, **kwargs):
+            self.received_kwargs = kwargs
+            return (
+                kwargs["call_id"],
+                kwargs["prospect_name"],
+                kwargs["phone"],
+                kwargs["company"],
+                "Setter",
+                kwargs["call_datetime"],
+                "registered",
+            )
+
+    repository = UpdateRepository()
+    service = CallService(repository=repository)
+
+    call = CallUpdate(prospect_name="Juan Pérez", phone="3311105346")
+    response = service.update_call(9, call, {"role": "setter", "user_id": 3})
+
+    assert response.prospect_name == "Juan Pérez"
+    assert response.phone == "3311105346"
+    assert response.company == "N/A"
+    assert response.message == "Datos de la llamada actualizados correctamente"
+    assert repository.received_kwargs["call_id"] == 9
+    assert repository.received_kwargs["user_id"] == 3
+
+
+def test_update_call_raises_404_when_the_call_does_not_belong_to_the_user():
+    class MissingRepository:
+        def update_metadata(self, **kwargs):
+            return None
+
+    service = CallService(repository=MissingRepository())
+    call = CallUpdate(prospect_name="Juan Pérez", phone="3311105346")
+
+    try:
+        service.update_call(9, call, {"role": "setter", "user_id": 3})
+        assert False, "Debía lanzar HTTPException"
+    except Exception as exc:
+        assert exc.status_code == 404
+
+
+def test_mark_recording_start_stamps_the_call_datetime_to_now():
+    class StartRepository:
+        def __init__(self):
+            self.received_args = None
+
+        def mark_recording_start(self, call_id, user_id=None):
+            self.received_args = (call_id, user_id)
+            return (call_id, datetime(2026, 9, 30, 12, 0, 0))
+
+    repository = StartRepository()
+    service = CallService(repository=repository)
+
+    response = service.mark_recording_start(9, user_id=3)
+
+    assert response.id == 9
+    assert response.call_datetime == datetime(2026, 9, 30, 12, 0, 0)
+    assert repository.received_args == (9, 3)
+
+
+def test_mark_recording_start_raises_404_when_the_call_does_not_belong_to_the_user():
+    class MissingStartRepository:
+        def mark_recording_start(self, call_id, user_id=None):
+            return None
+
+    service = CallService(repository=MissingStartRepository())
+
+    try:
+        service.mark_recording_start(9, user_id=3)
+        assert False, "Debía lanzar HTTPException"
+    except Exception as exc:
+        assert exc.status_code == 404

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { API_URL } from "../config/api";
 import { apiFetch, getToken, getUsername } from "../utils/auth";
 import { validateCallForm } from "../utils/validation";
+import { PLACEHOLDER_PROSPECT_NAME, PLACEHOLDER_PHONE } from "../config/callPlaceholders";
 
 const getCurrentLocalDateTime = () => {
   const now = new Date();
@@ -10,13 +11,23 @@ const getCurrentLocalDateTime = () => {
   return new Date(now.getTime() - timezoneOffset).toISOString().slice(0, 16);
 };
 
-export default function CallRegister({ onCallCreated }) {
+const toLocalDateTimeInputValue = (isoString) => {
+  if (!isoString) return getCurrentLocalDateTime();
+
+  const parsed = new Date(isoString);
+  if (Number.isNaN(parsed.getTime())) return getCurrentLocalDateTime();
+
+  const timezoneOffset = parsed.getTimezoneOffset() * 60_000;
+  return new Date(parsed.getTime() - timezoneOffset).toISOString().slice(0, 16);
+};
+
+export default function CallRegister({ call, onSaved }) {
   const [formData, setFormData] = useState({
-    prospect_name: "",
-    phone: "",
-    company: "",
+    prospect_name: call.prospect_name === PLACEHOLDER_PROSPECT_NAME ? "" : call.prospect_name,
+    phone: call.phone === PLACEHOLDER_PHONE ? "" : call.phone,
+    company: call.company && call.company !== "N/A" ? call.company : "",
     setter: getUsername(),
-    call_datetime: getCurrentLocalDateTime(),
+    call_datetime: toLocalDateTimeInputValue(call.call_datetime),
     initial_notes: "",
   });
 
@@ -46,12 +57,12 @@ export default function CallRegister({ onCallCreated }) {
     try {
       setIsSubmitting(true);
       setMessageType("info");
-      setMessage("Guardando información de la llamada...");
+      setMessage("Guardando datos del prospecto...");
 
       const payload = validation.value;
 
-      const response = await apiFetch(`${API_URL}/api/calls`, {
-        method: "POST",
+      const response = await apiFetch(`${API_URL}/api/calls/${call.id}`, {
+        method: "PUT",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${getToken()}`,
@@ -60,19 +71,19 @@ export default function CallRegister({ onCallCreated }) {
       });
 
       if (!response.ok) {
-        throw new Error("Error al registrar la llamada");
+        throw new Error("Error al guardar los datos de la llamada");
       }
 
       const data = await response.json();
 
       setMessageType("success");
-      setMessage("Llamada registrada correctamente.");
+      setMessage("Datos guardados correctamente.");
 
-      onCallCreated(data);
+      onSaved(data);
     } catch (error) {
       console.error(error);
       setMessageType("danger");
-      setMessage("No fue posible registrar la llamada. Intenta nuevamente.");
+      setMessage("No fue posible guardar los datos. Intenta nuevamente.");
     } finally {
       setIsSubmitting(false);
     }
@@ -82,9 +93,9 @@ export default function CallRegister({ onCallCreated }) {
     <section className="content-card">
       <div className="card-header">
         <div>
-          <h2>Registro de llamada</h2>
+          <h2>Datos del prospecto</h2>
           <p>
-            Ingresa los datos iniciales para comenzar la grabación y análisis.
+            Complétalos si la llamada se concretó — no hace falta para llamadas que no contestaron.
           </p>
         </div>
       </div>
@@ -168,11 +179,6 @@ export default function CallRegister({ onCallCreated }) {
           />
         </label>
 
-        <p className="form-help">
-          Los campos nombre del prospecto y teléfono  son necesarios para
-          iniciar la grabación.
-        </p>
-
         <div className="form-actions">
           <button
             type="submit"
@@ -180,7 +186,7 @@ export default function CallRegister({ onCallCreated }) {
             disabled={isSubmitting}
             aria-busy={isSubmitting}
           >
-            {isSubmitting ? "Guardando..." : "Continuar a grabación"}
+            {isSubmitting ? "Guardando..." : "Guardar datos"}
           </button>
         </div>
       </form>

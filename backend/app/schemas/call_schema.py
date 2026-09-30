@@ -67,3 +67,7 @@ class CallCreate(BaseModel):
         ):
             raise ValueError("La fecha y hora debe usar un formato ISO 8601 válido")
         return value
+
+
+class CallUpdate(CallCreate):
+    """Same fields/validation as CallCreate, used to edit a call after creation."""

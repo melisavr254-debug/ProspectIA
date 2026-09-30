@@ -1,24 +1,18 @@
 const workflowSteps = [
   {
     id: 1,
-    key: "register",
-    title: "Registro",
-    description: "Datos del prospecto y llamada",
-  },
-  {
-    id: 2,
     key: "record",
     title: "Grabación",
     description: "Captura de audio desde navegador",
   },
   {
-    id: 3,
+    id: 2,
     key: "process",
     title: "Procesamiento",
     description: "Transcripción automática del audio",
   },
   {
-    id: 4,
+    id: 3,
     key: "summary",
     title: "Resumen",
     description: "Diagnóstico y salida para CRM",

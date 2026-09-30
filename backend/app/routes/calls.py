@@ -11,7 +11,8 @@ from app.schemas.call_detail_response import CallDetailResponse
 from app.schemas.call_response import CallResponse
 from app.schemas.call_history_response import CallHistoryResponse
 from app.schemas.call_list_query import CallListQuery
-from app.schemas.call_schema import CallCreate
+from app.schemas.call_schema import CallCreate, CallUpdate
+from app.schemas.call_start_response import CallStartResponse
 from app.schemas.summary_response import SummaryResponse
 from app.services.call_service import CallService
 
@@ -30,6 +31,33 @@ def create_call(
         call,
         current_user,
         )
+
+
+@router.put("/{call_id}", response_model=CallResponse)
+def update_call(
+    call_id: CallId,
+    call: CallUpdate,
+    current_user: dict = Depends(get_current_user),
+) -> CallResponse:
+    return service.update_call(
+        call_id,
+        call,
+        current_user,
+    )
+
+
+@router.post("/{call_id}/start", response_model=CallStartResponse)
+def mark_call_recording_start(
+    call_id: CallId,
+    current_user: dict = Depends(get_current_user),
+) -> CallStartResponse:
+    """Stamp call_datetime at the moment recording actually begins."""
+    user_id = None if current_user["role"] == "admin" else current_user["user_id"]
+
+    return service.mark_recording_start(
+        call_id,
+        user_id=user_id,
+    )
 
 
 @router.get("", response_model=CallHistoryListResponse)
