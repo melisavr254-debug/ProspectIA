@@ -506,10 +506,12 @@ export default function AudioRecorder({
 
   return (
     <section className="recording-panel content-card recording-card">
-      <div className="recorder-header">
-        <h3>Grabación de audio</h3>
-        <p>Realiza la llamada y graba el audio.</p>
-      </div>
+      {(phase === "idle" || phase === "recording" || phase === "paused") && (
+        <div className="recorder-header">
+          <h3>Grabación de audio</h3>
+          <p>Realiza la llamada y graba el audio.</p>
+        </div>
+      )}
 
       {(phase === "idle" || phase === "recording" || phase === "paused") && (
         <div className="recorder-stage">

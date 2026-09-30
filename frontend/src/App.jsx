@@ -55,6 +55,11 @@ const initialAppState = {
   activeView: getViewFromPath(window.location.pathname),
   isProcessing: false,
   showRecordingEndModal: false,
+  // Fuerza un AudioRecorder nuevo (sin audio/estado de la llamada
+  // anterior) solo cuando se empieza de cero explícitamente — nunca
+  // durante la creación de la llamada al presionar ▶, que pasa dentro
+  // de la misma sesión de grabación.
+  recordingSessionKey: 0,
 };
 
 function appReducer(state, action) {
@@ -98,6 +103,7 @@ function appReducer(state, action) {
       expandedSections: {},
       showCRMDetails: false,
       showRecordingEndModal: false,
+      recordingSessionKey: state.recordingSessionKey + 1,
     };
   }
   if (action.type === "callCreated") {
@@ -167,6 +173,7 @@ function App() {
     activeView,
     isProcessing,
     showRecordingEndModal,
+    recordingSessionKey,
   } = state;
 
 
@@ -699,7 +706,7 @@ useEffect(() => {
                   </button>
                 )}
 
-                {currentCall && (
+                {currentCall && (isHistoryView || analysisResult?.summary) && (
                   <section className="content-card call-summary">
                     <div className="card-title-row">
                       <h2>Detalle de llamada</h2>
@@ -752,6 +759,7 @@ useEffect(() => {
                   )
                 ) : (
                   <AudioRecorder
+                    key={recordingSessionKey}
                     callId={currentCall?.id ?? null}
                     prospectName={currentCall?.prospect_name}
                     onEnsureCall={ensureCall}
