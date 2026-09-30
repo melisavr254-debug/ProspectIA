@@ -1031,7 +1031,7 @@ textarea {
 }
 
 .protected-audio-player audio {
-  flex: 1 1 360px;
+  flex: 1 1 220px;
   min-width: 0;
 }
 
@@ -1045,10 +1045,6 @@ textarea {
 .protected-audio-error {
   width: 100%;
   color: #b91c1c;
-}
-
-.protected-audio-download {
-  white-space: nowrap;
 }
 
 /* Executive summary visual styles */

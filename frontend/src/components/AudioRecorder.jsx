@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useRef } from "react";
 import { API_URL } from "../config/api";
 import { apiFetch, getToken } from "../utils/auth";
-import ProtectedAudioPlayer from "./ProtectedAudioPlayer";
+import AudioPreview from "./AudioPreview";
 
 const formatTime = (value) => {
   const minutes = Math.floor(value / 60);
@@ -590,19 +590,11 @@ export default function AudioRecorder({
       )}
 
       {phase === "completed" && (
-        <section className="preview-card">
-          <div className="preview-card-header compact-preview-header">
-            <div>
-              <h3>Audio Grabado</h3>
-            </div>
-          </div>
-
-          <ProtectedAudioPlayer
-            streamUrl={savedAudioUrl}
-            downloadUrl={`/api/calls/${callId}/audio/download`}
-            filename={savedFilename || "grabacion.webm"}
-          />
-        </section>
+        <AudioPreview
+          streamUrl={savedAudioUrl}
+          downloadUrl={`/api/calls/${callId}/audio/download`}
+          filename={savedFilename || "grabacion.webm"}
+        />
       )}
 
       {message && <div className={`alert alert-${messageType}`}>{message}</div>}

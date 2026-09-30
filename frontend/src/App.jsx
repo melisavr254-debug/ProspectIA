@@ -5,7 +5,7 @@ import Panel from "./components/Panel";
 import WorkflowPanel from "./components/WorkflowPanel";
 import CallQuickForm from "./components/CallQuickForm";
 import AudioRecorder from "./components/AudioRecorder";
-import ProtectedAudioPlayer from "./components/ProtectedAudioPlayer";
+import AudioPreview from "./components/AudioPreview";
 import CallHistory from "./components/CallHistory";
 import ExpandableListCard from "./components/ExpandableListCard";
 import AccountSettings from "./components/AccountSettings";import AdminUsers from "./components/AdminUsers";
@@ -742,19 +742,11 @@ useEffect(() => {
                 {isHistoryView ? (
                   currentCall.audio_filename && (
                   <section className="content-card recording-card">
-                    <div className="preview-card">
-                      <div className="preview-card-header compact-preview-header">
-                        <div>
-                          <h3>Audio Grabado</h3>
-                        </div>
-                      </div>
-
-                      <ProtectedAudioPlayer
-                        streamUrl={`/api/calls/${currentCall.id}/audio/stream`}
-                        downloadUrl={`/api/calls/${currentCall.id}/audio/download`}
-                        filename={currentCall.audio_filename}
-                      />
-                    </div>
+                    <AudioPreview
+                      streamUrl={`/api/calls/${currentCall.id}/audio/stream`}
+                      downloadUrl={`/api/calls/${currentCall.id}/audio/download`}
+                      filename={currentCall.audio_filename}
+                    />
                   </section>
                   )
                 ) : (
