@@ -428,7 +428,11 @@ class CallRepository:
                         ai_diagnosis
                     FROM calls
                     {where_clause}
-                    ORDER BY call_datetime DESC, id DESC
+                    -- Por id, no por call_datetime: ese campo es editable (el
+                    -- popup de datos del prospecto lo permite cambiar), así
+                    -- que no garantiza reflejar el orden real en que se
+                    -- registraron las llamadas.
+                    ORDER BY id DESC
                     LIMIT %s OFFSET %s;
                     """,
                     [*parameters, limit, offset],
