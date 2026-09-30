@@ -481,7 +481,7 @@ export default function AdminUsers({ onBack }) {
                 {user.username.charAt(0).toUpperCase()}
               </span>
 
-              <strong>{user.username}</strong>
+              <strong className="user-name-text">{user.username}</strong>
             </div>
 
             <span className="user-role">

@@ -628,7 +628,8 @@ useEffect(() => {
           className="user-menu-button"
           onClick={() => setShowUserMenu(!showUserMenu)}
         >
-          {username} ▼
+          <span className="user-menu-name">{username}</span>
+          <span aria-hidden="true">▼</span>
         </button>
 
         {showUserMenu && (

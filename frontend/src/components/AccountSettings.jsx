@@ -148,7 +148,7 @@ export default function AccountSettings({ onManageUsers }) {
             {username.charAt(0).toUpperCase()}
           </div>
 
-          <div>
+          <div className="account-identity">
             <span className="account-label">
               Usuario
             </span>

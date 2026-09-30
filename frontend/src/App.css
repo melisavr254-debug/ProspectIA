@@ -743,7 +743,7 @@ textarea {
 
 .summary-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px;
   margin-top: 14px;
 }
@@ -751,6 +751,7 @@ textarea {
 .summary-grid p {
   color: #334155;
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 
@@ -2631,12 +2632,15 @@ textarea {
   margin: 0;
   font-size: 15px;
   font-weight: 650;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .history-item-info p {
   margin: 4px 0 0;
   color: #6b7280;
   font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
 .history-item-phone {
@@ -2644,6 +2648,7 @@ textarea {
   margin-top: 4px;
   color: #9ca3af;
   font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .history-status-dot {
@@ -3119,15 +3124,29 @@ textarea {
 
 .topbar-user {
   position: relative;
+  min-width: 0;
+  flex-shrink: 1;
 }
 
 .user-menu-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
   border: none;
   background: transparent;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   color: #111827;
+}
+
+.user-menu-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .user-dropdown {
@@ -3738,7 +3757,7 @@ textarea {
 .users-table-header,
 .users-table-row {
   display: grid;
-  grid-template-columns: 2fr 1.2fr 1.2fr 1fr 1.5fr;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.5fr);
   align-items: center;
   gap: 16px;
   padding: 15px 18px;
@@ -3769,6 +3788,12 @@ textarea {
   display: flex;
   align-items: center;
   gap: 11px;
+  min-width: 0;
+}
+
+.user-name-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .user-avatar {
@@ -3788,6 +3813,7 @@ textarea {
 .user-created {
   color: #64748b;
   font-size: 14px;
+  overflow-wrap: anywhere;
 }
 
 .user-status {
@@ -3844,6 +3870,7 @@ textarea {
   margin-bottom: 16px;
   color: #334155;
   font-size: 14px;
+  overflow-wrap: anywhere;
 }
 
 .user-reset-fields {
@@ -3878,7 +3905,7 @@ textarea {
   }
 
   .users-table-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 9px;
   }
 
@@ -3921,6 +3948,10 @@ textarea {
   gap: 16px;
 }
 
+.account-identity {
+  min-width: 0;
+}
+
 .account-avatar {
   width: 54px;
   height: 54px;
@@ -3946,6 +3977,7 @@ textarea {
   display: block;
   color: #172033;
   font-size: 18px;
+  overflow-wrap: anywhere;
 }
 
 .account-details {
