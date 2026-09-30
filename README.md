@@ -96,6 +96,7 @@ Copia `.env.example` a `.env` (en la raíz, para Docker; o dentro de `backend/`,
 | Variable | Descripción |
 | --- | --- |
 | `HTTP_PORT` | Puerto del host donde queda publicada la app (por defecto `80`). Cámbialo si ese puerto ya está ocupado en el servidor — nginx adentro del contenedor siempre escucha en el 80, esto solo cambia el lado del host. |
+| `TZ` | Zona horaria de la base de datos y el backend (por defecto `America/Mexico_City`). Sin esto, Postgres corre en UTC y la hora de cada llamada se guarda varias horas adelantada respecto al horario real — cámbialo solo si el servidor atiende otra zona horaria. |
 | `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | Credenciales de PostgreSQL. |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | Usuario y contraseña del admin inicial. Se usan solo una vez, al primer arranque con la tabla `users` vacía (no hay registro público ni forma de crear el primer usuario desde la API); se pueden borrar del `.env` después. |
 | `AI_PROVIDER`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `OPENROUTER_URL`, `OPENROUTER_TIMEOUT` | Proveedor de IA usado para el análisis de llamadas. Ver la sección de abajo para el resto de las variables de OpenRouter. |

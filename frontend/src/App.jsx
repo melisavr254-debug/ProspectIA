@@ -4,7 +4,6 @@ import Sidebar from "./components/Sidebar";
 import Panel from "./components/Panel";
 import WorkflowPanel from "./components/WorkflowPanel";
 import CallQuickForm from "./components/CallQuickForm";
-import CallInlineFields from "./components/CallInlineFields";
 import AudioRecorder from "./components/AudioRecorder";
 import ProtectedAudioPlayer from "./components/ProtectedAudioPlayer";
 import CallHistory from "./components/CallHistory";
@@ -706,38 +705,30 @@ useEffect(() => {
                       <h2>Detalle de llamada</h2>
                     </div>
 
-                    {isHistoryView ? (
-                      <div className="summary-grid">
-                        <p>
-                          <strong>ID:</strong> {currentCall.id}
-                        </p>
+                    <div className="summary-grid">
+                      <p>
+                        <strong>ID:</strong> {currentCall.id}
+                      </p>
 
-                        <p>
-                          <strong>Prospecto:</strong> {currentCall.prospect_name}
-                        </p>
+                      <p>
+                        <strong>Prospecto:</strong>{" "}
+                        {currentCall.prospect_name === PLACEHOLDER_PROSPECT_NAME
+                          ? "Sin datos aún"
+                          : currentCall.prospect_name}
+                      </p>
 
-                        <p>
-                          <strong>Teléfono:</strong> {currentCall.phone}
-                        </p>
+                      <p>
+                        <strong>Teléfono:</strong>{" "}
+                        {currentCall.phone === PLACEHOLDER_PHONE ? "—" : currentCall.phone}
+                      </p>
 
-                        <p>
-                          <strong>Empresa:</strong>{" "}
-                          {currentCall.company || "N/A"}
-                        </p>
-                      </div>
-                    ) : (
-                      <>
-                        <p className="call-summary-id">
-                          <strong>ID:</strong> {currentCall.id}
-                        </p>
-
-                        <CallInlineFields
-                          key={currentCall.id}
-                          call={currentCall}
-                          onSaved={handleCallMetadataSaved}
-                        />
-                      </>
-                    )}
+                      <p>
+                        <strong>Empresa:</strong>{" "}
+                        {currentCall.company && currentCall.company !== "N/A"
+                          ? currentCall.company
+                          : "N/A"}
+                      </p>
+                    </div>
                   </section>
                 )}
 

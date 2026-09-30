@@ -5,10 +5,17 @@ services:
     container_name: prospectia-db
     restart: unless-stopped
 
+    # Postgres no toma la hora del sistema operativo del contenedor (la
+    # variable TZ no le aplica a su reloj interno) — sin este -c explícito,
+    # CURRENT_TIMESTAMP queda en UTC aunque el contenedor esté en horario de
+    # México, y la hora de la llamada se ve 6 horas adelantada.
+    command: ["postgres", "-c", "timezone=${TZ:-America/Mexico_City}"]
+
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: ${TZ:-America/Mexico_City}
 
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -50,6 +57,7 @@ services:
 
     environment:
       APP_NAME: ProspectIA
+      TZ: ${TZ:-America/Mexico_City}
 
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
 
