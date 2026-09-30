@@ -57,8 +57,7 @@ const STEPS = [
 ];
 
 // Wizard de un campo a la vez para completar los datos del prospecto justo
-// al terminar de grabar — a diferencia de CallRegister (el formulario
-// completo), este cabe en un popup chico sin abrumar con todo junto.
+// al terminar de grabar — cabe en un popup chico sin abrumar con todo junto.
 export default function CallQuickForm({ call, onSaved, onSkip }) {
   const [stepIndex, setStepIndex] = useState(0);
   const [values, setValues] = useState({

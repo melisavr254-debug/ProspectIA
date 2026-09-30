@@ -3,8 +3,8 @@ import {useLocation,useNavigate,useParams,} from "react-router-dom";
 import Sidebar from "./components/Sidebar";
 import Panel from "./components/Panel";
 import WorkflowPanel from "./components/WorkflowPanel";
-import CallRegister from "./components/CallRegister";
 import CallQuickForm from "./components/CallQuickForm";
+import CallInlineFields from "./components/CallInlineFields";
 import AudioRecorder from "./components/AudioRecorder";
 import ProtectedAudioPlayer from "./components/ProtectedAudioPlayer";
 import CallHistory from "./components/CallHistory";
@@ -55,7 +55,6 @@ const initialAppState = {
   currentStep: "record",
   activeView: getViewFromPath(window.location.pathname),
   isProcessing: false,
-  showMetadataForm: false,
   showRecordingEndModal: false,
 };
 
@@ -99,7 +98,6 @@ function appReducer(state, action) {
       isProcessing: false,
       expandedSections: {},
       showCRMDetails: false,
-      showMetadataForm: false,
       showRecordingEndModal: false,
     };
   }
@@ -114,7 +112,6 @@ function appReducer(state, action) {
       isProcessing: false,
       expandedSections: {},
       showCRMDetails: false,
-      showMetadataForm: false,
       showRecordingEndModal: false,
     };
   }
@@ -170,7 +167,6 @@ function App() {
     currentStep,
     activeView,
     isProcessing,
-    showMetadataForm,
     showRecordingEndModal,
   } = state;
 
@@ -461,7 +457,6 @@ const handleNewCall = () => {
 
   const handleCallMetadataSaved = (updatedCall) => {
     dispatch({ type: "callUpdated", call: updatedCall });
-    dispatch({ type: "showMetadataForm", value: false });
     dispatch({ type: "showRecordingEndModal", value: false });
 
     if (analysisResult?.summary?.status === "analyzed") {
@@ -709,53 +704,41 @@ useEffect(() => {
                   <section className="content-card call-summary">
                     <div className="card-title-row">
                       <h2>Detalle de llamada</h2>
-
-                      {!isHistoryView && (
-                        <button
-                          type="button"
-                          className="btn-secondary"
-                          onClick={() =>
-                            dispatch({ type: "showMetadataForm", value: !showMetadataForm })
-                          }
-                        >
-                          {currentCall.prospect_name === PLACEHOLDER_PROSPECT_NAME
-                            ? "Completar datos del prospecto"
-                            : showMetadataForm
-                            ? "Ocultar"
-                            : "Editar datos"}
-                        </button>
-                      )}
                     </div>
 
-                    <div className="summary-grid">
-                      <p>
-                        <strong>ID:</strong> {currentCall.id}
-                      </p>
+                    {isHistoryView ? (
+                      <div className="summary-grid">
+                        <p>
+                          <strong>ID:</strong> {currentCall.id}
+                        </p>
 
-                      <p>
-                        <strong>Prospecto:</strong>{" "}
-                        {currentCall.prospect_name === PLACEHOLDER_PROSPECT_NAME
-                          ? "Sin datos aún"
-                          : currentCall.prospect_name}
-                      </p>
+                        <p>
+                          <strong>Prospecto:</strong> {currentCall.prospect_name}
+                        </p>
 
-                      <p>
-                        <strong>Teléfono:</strong>{" "}
-                        {currentCall.phone === PLACEHOLDER_PHONE ? "—" : currentCall.phone}
-                      </p>
+                        <p>
+                          <strong>Teléfono:</strong> {currentCall.phone}
+                        </p>
 
-                      <p>
-                        <strong>Empresa:</strong>{" "}
-                        {currentCall.company && currentCall.company !== "N/A"
-                          ? currentCall.company
-                          : "N/A"}
-                      </p>
-                    </div>
+                        <p>
+                          <strong>Empresa:</strong>{" "}
+                          {currentCall.company || "N/A"}
+                        </p>
+                      </div>
+                    ) : (
+                      <>
+                        <p className="call-summary-id">
+                          <strong>ID:</strong> {currentCall.id}
+                        </p>
+
+                        <CallInlineFields
+                          key={currentCall.id}
+                          call={currentCall}
+                          onSaved={handleCallMetadataSaved}
+                        />
+                      </>
+                    )}
                   </section>
-                )}
-
-                {!isHistoryView && currentCall && showMetadataForm && (
-                  <CallRegister call={currentCall} onSaved={handleCallMetadataSaved} />
                 )}
 
                 {isHistoryView ? (

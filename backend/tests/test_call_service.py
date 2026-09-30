@@ -186,13 +186,14 @@ def test_update_call_fills_in_the_real_prospect_data_after_a_quick_start():
 
         def update_metadata(self, **kwargs):
             self.received_kwargs = kwargs
+            fields = kwargs["fields"]
             return (
                 kwargs["call_id"],
-                kwargs["prospect_name"],
-                kwargs["phone"],
-                kwargs["company"],
+                fields["prospect_name"],
+                fields["phone"],
+                fields.get("company", "N/A"),
                 "Setter",
-                kwargs["call_datetime"],
+                fields.get("call_datetime", datetime(2026, 9, 30, 12, 0, 0)),
                 "registered",
             )
 
@@ -208,6 +209,48 @@ def test_update_call_fills_in_the_real_prospect_data_after_a_quick_start():
     assert response.message == "Datos de la llamada actualizados correctamente"
     assert repository.received_kwargs["call_id"] == 9
     assert repository.received_kwargs["user_id"] == 3
+    # Solo se mandan los campos presentes en el request — company/call_datetime/
+    # initial_notes no se tocan cuando no se envían, para no pisarlos.
+    assert set(repository.received_kwargs["fields"]) == {"prospect_name", "phone"}
+
+
+def test_update_call_only_touches_the_single_field_sent():
+    class UpdateRepository:
+        def __init__(self):
+            self.received_fields = None
+
+        def update_metadata(self, **kwargs):
+            self.received_fields = kwargs["fields"]
+            return (
+                kwargs["call_id"],
+                "Juan Pérez",
+                kwargs["fields"]["phone"],
+                "Bonilla Villa",
+                "Setter",
+                datetime(2026, 9, 30, 12, 0, 0),
+                "registered",
+            )
+
+    repository = UpdateRepository()
+    service = CallService(repository=repository)
+
+    call = CallUpdate(phone="3311105346")
+    response = service.update_call(9, call, {"role": "setter", "user_id": 3})
+
+    assert response.phone == "3311105346"
+    assert repository.received_fields == {"phone": "3311105346"}
+
+
+def test_update_call_raises_400_when_no_fields_are_sent():
+    service = CallService(repository=object())
+
+    call = CallUpdate()
+
+    try:
+        service.update_call(9, call, {"role": "setter", "user_id": 3})
+        assert False, "Debía lanzar HTTPException"
+    except Exception as exc:
+        assert exc.status_code == 400
 
 
 def test_update_call_raises_404_when_the_call_does_not_belong_to_the_user():

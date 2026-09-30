@@ -724,6 +724,57 @@ textarea {
   margin: 0;
 }
 
+.call-summary-id {
+  color: #334155;
+  margin: 14px 0 0;
+}
+
+.inline-fields {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+  margin-top: 14px;
+}
+
+.inline-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.inline-field span {
+  color: #334155;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.inline-field input {
+  border: 1px solid rgba(203, 213, 225, 0.95);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.86);
+  color: #111827;
+  outline: none;
+  font-size: 14px;
+  transition: border 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.inline-field input:focus {
+  background: #ffffff;
+  border-color: #0f766e;
+  box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.13);
+}
+
+.inline-field-status {
+  color: #0f766e;
+  font-size: 12px;
+}
+
+.inline-field-error {
+  color: #dc2626;
+  font-size: 12px;
+}
+
 .recording-card-header {
   display: flex;
   justify-content: center;
@@ -2082,7 +2133,8 @@ textarea {
     width: 100%;
   }
 
-  .summary-grid {
+  .summary-grid,
+  .inline-fields {
     grid-template-columns: 1fr;
     gap: 12px 0;
   }
@@ -2253,7 +2305,8 @@ textarea {
     border-radius: 8px;
   }
 
-  .summary-grid {
+  .summary-grid,
+  .inline-fields {
     gap: 10px 0;
   }
 

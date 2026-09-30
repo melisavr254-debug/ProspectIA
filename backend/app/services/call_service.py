@@ -72,15 +72,29 @@ class CallService:
         current_user: dict,
     ) -> CallResponse:
         user_id = None if current_user["role"] == "admin" else current_user["user_id"]
-        call_datetime = call.call_datetime or datetime.now()
-        company = call.company or "N/A"
+
+        provided = call.model_dump(exclude_unset=True)
+        if not provided:
+            raise HTTPException(
+                status_code=400,
+                detail="No se enviaron datos para actualizar",
+            )
+
+        fields: dict[str, object] = {}
+        if "prospect_name" in provided:
+            fields["prospect_name"] = call.prospect_name
+        if "phone" in provided:
+            fields["phone"] = call.phone
+        if "company" in provided:
+            fields["company"] = call.company or "N/A"
+        if "call_datetime" in provided:
+            fields["call_datetime"] = call.call_datetime or datetime.now()
+        if "initial_notes" in provided:
+            fields["initial_notes"] = call.initial_notes or None
+
         row = self.repository.update_metadata(
             call_id=call_id,
-            prospect_name=call.prospect_name,
-            phone=call.phone,
-            company=company,
-            call_datetime=call_datetime,
-            initial_notes=call.initial_notes,
+            fields=fields,
             user_id=user_id,
         )
         if not row:

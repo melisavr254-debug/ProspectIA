@@ -43,42 +43,50 @@ class CallRepository:
                 )
                 return cursor.fetchone()
 
+    # Whitelist of columns the partial-update endpoint may touch — fields
+    # come from CallUpdate (a Pydantic model), never raw user input, but
+    # this keeps the SQL column list provably fixed either way.
+    _UPDATABLE_METADATA_FIELDS = frozenset(
+        {"prospect_name", "phone", "company", "call_datetime", "initial_notes"}
+    )
+
     def update_metadata(
         self,
         *,
         call_id: int,
-        prospect_name: str,
-        phone: str,
-        company: str,
-        call_datetime: datetime,
-        initial_notes: str | None,
+        fields: dict[str, object],
         user_id: int | None = None,
     ):
+        unknown = set(fields) - self._UPDATABLE_METADATA_FIELDS
+        if unknown:
+            raise ValueError(f"Campos no permitidos: {', '.join(sorted(unknown))}")
+        if not fields:
+            raise ValueError("No hay campos para actualizar")
+
+        set_clause = ", ".join(f"{column} = %s" for column in fields)
+        values = list(fields.values())
+
         with get_connection() as conn:
             with conn.cursor() as cursor:
                 if user_id is None:
                     cursor.execute(
-                        """
+                        f"""
                         UPDATE calls
-                        SET prospect_name = %s, phone = %s, company = %s,
-                            call_datetime = %s, initial_notes = %s,
-                            updated_at = CURRENT_TIMESTAMP
+                        SET {set_clause}, updated_at = CURRENT_TIMESTAMP
                         WHERE id = %s
                         RETURNING id, prospect_name, phone, company, setter, call_datetime, status;
                         """,
-                        (prospect_name, phone, company, call_datetime, initial_notes, call_id),
+                        (*values, call_id),
                     )
                 else:
                     cursor.execute(
-                        """
+                        f"""
                         UPDATE calls
-                        SET prospect_name = %s, phone = %s, company = %s,
-                            call_datetime = %s, initial_notes = %s,
-                            updated_at = CURRENT_TIMESTAMP
+                        SET {set_clause}, updated_at = CURRENT_TIMESTAMP
                         WHERE id = %s AND user_id = %s
                         RETURNING id, prospect_name, phone, company, setter, call_datetime, status;
                         """,
-                        (prospect_name, phone, company, call_datetime, initial_notes, call_id, user_id),
+                        (*values, call_id, user_id),
                     )
 
                 return cursor.fetchone()
