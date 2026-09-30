@@ -13,6 +13,41 @@ const formatTime = (value) => {
   )}`;
 };
 
+const MicIcon = () => (
+  <svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path
+      d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z"
+      fill="currentColor"
+    />
+    <path
+      d="M19 11a1 1 0 1 0-2 0 5 5 0 0 1-10 0 1 1 0 1 0-2 0 7 7 0 0 0 6 6.93V20H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-2.07A7 7 0 0 0 19 11Z"
+      fill="currentColor"
+    />
+  </svg>
+);
+
+const PauseIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor" />
+    <rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor" />
+  </svg>
+);
+
+const StopIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" />
+  </svg>
+);
+
+const PlayIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path
+      d="M7 5.5v13a1 1 0 0 0 1.53.85l10.5-6.5a1 1 0 0 0 0-1.7L8.53 4.65A1 1 0 0 0 7 5.5Z"
+      fill="currentColor"
+    />
+  </svg>
+);
+
 const roundedRect = (ctx, x, y, width, height, radius) => {
   const r = Math.min(radius, height / 2, width / 2);
   ctx.beginPath();
@@ -179,7 +214,7 @@ export default function AudioRecorder({
       const barH = Math.max(4, v * (height * 0.65));
       const y = (height - barH) / 2;
 
-      ctx.fillStyle = recording ? "#0f766e" : "#94a3b8";
+      ctx.fillStyle = paused ? "#d97706" : recording ? "#dc2626" : "#94a3b8";
       // Rounded rect helper
       const r = Math.min(8, Math.floor(barWidth / 2));
       roundedRect(ctx, x, y, barWidth, barH, r);
@@ -471,20 +506,46 @@ export default function AudioRecorder({
 
   return (
     <section className="recording-panel content-card recording-card">
+      <div className="recorder-header">
+        <h3>Grabación de audio</h3>
+        <p>Realiza la llamada y graba el audio.</p>
+      </div>
+
       {(phase === "idle" || phase === "recording" || phase === "paused") && (
-        <div className="waveform-shell compact">
-          <div className="waveform-title-row">
-            <p className="waveform-title">
-              Grabación de audio{phase === "paused" && " — en pausa"}
-            </p>
-          </div>
+        <div className="recorder-stage">
+          <button
+            type="button"
+            className={`recorder-orb ${phase}`}
+            onClick={phase === "idle" ? startRecording : undefined}
+            disabled={phase !== "idle" || processing || Boolean(savedAudioUrl)}
+            aria-label={
+              phase === "idle"
+                ? "Iniciar grabación"
+                : phase === "recording"
+                ? "Grabando"
+                : "En pausa"
+            }
+          >
+            <span className="recorder-orb-halo" aria-hidden="true" />
+            <MicIcon />
+          </button>
 
-          <div className="recording-timer-center" aria-live="polite">
-            {phase === "recording" && <span className="recording-dot" aria-hidden="true" />}
-            <span className="timer">{formatTime(seconds)}</span>
-          </div>
+          {phase === "idle" ? (
+            <p className="recorder-hint">Toca para grabar</p>
+          ) : (
+            <>
+              <div className={`recorder-timer ${phase}`} aria-live="polite">
+                {formatTime(seconds)}
+              </div>
 
-          <canvas ref={canvasRef} className="waveform-canvas" />
+              <div className={`recorder-status ${phase}`}>
+                <span className={`recorder-status-dot ${phase}`} aria-hidden="true" />
+                {phase === "recording" ? "Grabando..." : "En pausa"}
+              </div>
+
+              <canvas ref={canvasRef} className="waveform-canvas" />
+            </>
+          )}
         </div>
       )}
 
@@ -500,37 +561,29 @@ export default function AudioRecorder({
         </div>
       )}
 
-      <div className="recorder-controls">
-        {phase === "idle" ? (
-          <button
-            type="button"
-            className="control-btn play"
-            onClick={startRecording}
-            disabled={processing || Boolean(savedAudioUrl)}
-            aria-label="Iniciar grabación"
-          >
-            ▶
-          </button>
-        ) : phase === "recording" ? (
-          <>
-            <button type="button" className="control-btn pause" onClick={pauseRecording} aria-label="Pausar grabación">
-              ⏸
-            </button>
-            <button type="button" className="control-btn stop" onClick={stopRecording} aria-label="Detener grabación">
-              ■
-            </button>
-          </>
-        ) : phase === "paused" ? (
-          <>
-            <button type="button" className="control-btn play" onClick={resumeRecording} aria-label="Reanudar grabación">
-              ▶
-            </button>
-            <button type="button" className="control-btn stop" onClick={stopRecording} aria-label="Detener grabación">
-              ■
-            </button>
-          </>
-        ) : null}
-      </div>
+      {(phase === "recording" || phase === "paused") && (
+        <div className="recorder-controls">
+          {phase === "recording" ? (
+            <>
+              <button type="button" className="pill-btn pill-btn-light" onClick={pauseRecording}>
+                <PauseIcon /> Pausar
+              </button>
+              <button type="button" className="pill-btn pill-btn-danger" onClick={stopRecording}>
+                <StopIcon /> Detener grabación
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="pill-btn pill-btn-primary" onClick={resumeRecording}>
+                <PlayIcon /> Reanudar
+              </button>
+              <button type="button" className="pill-btn pill-btn-danger" onClick={stopRecording}>
+                <StopIcon /> Detener grabación
+              </button>
+            </>
+          )}
+        </div>
+      )}
 
       {phase === "completed" && (
         <section className="preview-card">

@@ -607,7 +607,7 @@ textarea {
 
 .btn-primary:active,
 .btn-secondary:active,
-.control-btn:active {
+.pill-btn:active {
   transform: scale(0.98);
 }
 
@@ -800,15 +800,133 @@ textarea {
   font-size: 14px;
 }
 
-.recording-timer-center {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 16px;
+.recorder-header {
+  text-align: left;
+  margin-bottom: 20px;
 }
 
-.recording-dot {
+.recorder-header h3 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.recorder-header p {
+  margin: 4px 0 0;
+  color: #64748b;
+  font-size: 14px;
+}
+
+.recorder-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 8px;
+}
+
+.recorder-orb {
+  position: relative;
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.3s ease;
+}
+
+.recorder-orb:disabled {
+  cursor: default;
+}
+
+.recorder-orb-halo {
+  position: absolute;
+  inset: -22px;
+  border-radius: 50%;
+  z-index: -1;
+  opacity: 0.55;
+}
+
+.recorder-orb.idle {
+  background: #0f766e;
+  box-shadow: 0 16px 32px rgba(15, 118, 110, 0.28);
+}
+
+.recorder-orb.idle .recorder-orb-halo {
+  background: rgba(15, 118, 110, 0.14);
+}
+
+.recorder-orb.idle:hover {
+  transform: scale(1.04);
+}
+
+.recorder-orb.recording {
+  background: #dc2626;
+  box-shadow: 0 16px 32px rgba(220, 38, 38, 0.3);
+}
+
+.recorder-orb.recording .recorder-orb-halo {
+  background: rgba(220, 38, 38, 0.16);
+  animation: orb-pulse 1.8s ease-in-out infinite;
+}
+
+.recorder-orb.paused {
+  background: #d97706;
+  box-shadow: 0 16px 32px rgba(217, 119, 6, 0.28);
+}
+
+.recorder-orb.paused .recorder-orb-halo {
+  background: rgba(217, 119, 6, 0.14);
+}
+
+@keyframes orb-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 0.2;
+  }
+}
+
+.recorder-hint {
+  margin: 0;
+  color: #64748b;
+  font-size: 14px;
+}
+
+.recorder-timer {
+  font-size: 34px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  color: #dc2626;
+}
+
+.recorder-timer.paused {
+  color: #d97706;
+}
+
+.recorder-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #dc2626;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.recorder-status.paused {
+  color: #d97706;
+}
+
+.recorder-status-dot {
   display: inline-block;
   width: 10px;
   height: 10px;
@@ -817,32 +935,9 @@ textarea {
   box-shadow: 0 0 0 6px rgba(220, 38, 38, 0.12);
 }
 
-.timer {
-  display: inline-block;
-  font-size: 32px;
-  font-weight: 900;
-  color: #07586b;
-  letter-spacing: 0.04em;
-}
-
-.waveform-shell {
-  position: relative;
-  margin-bottom: 16px;
-}
-
-.waveform-title-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.waveform-title {
-  margin: 0;
-  color: #0f172a;
-  font-size: 16px;
-  font-weight: 800;
+.recorder-status-dot.paused {
+  background: #d97706;
+  box-shadow: 0 0 0 6px rgba(217, 119, 6, 0.12);
 }
 
 .waveform-canvas {
@@ -911,39 +1006,43 @@ textarea {
 .recorder-controls {
   display: flex;
   justify-content: center;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 12px;
   margin-bottom: 18px;
 }
 
-.control-btn {
+.pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   border: none;
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
+  padding: 12px 20px;
+  border-radius: 999px;
   cursor: pointer;
-  color: #ffffff;
-  font-size: 22px;
-  font-weight: 900;
+  font-size: 14px;
+  font-weight: 700;
   transition: transform 0.1s ease, box-shadow 0.2s ease;
 }
 
-.control-btn:hover {
-  transform: scale(1.06);
+.pill-btn:hover {
+  transform: translateY(-1px);
 }
 
-.control-btn.play {
-  background: #0f766e;
-  box-shadow: 0 12px 24px rgba(15, 118, 110, 0.22);
+.pill-btn-light {
+  background: #eef2f7;
+  color: #0f172a;
 }
 
-.control-btn.stop {
+.pill-btn-danger {
   background: #dc2626;
+  color: #ffffff;
   box-shadow: 0 12px 24px rgba(220, 38, 38, 0.22);
 }
 
-.control-btn.pause {
-  background: #d97706;
-  box-shadow: 0 12px 24px rgba(217, 119, 6, 0.22);
+.pill-btn-primary {
+  background: #0f766e;
+  color: #ffffff;
+  box-shadow: 0 12px 24px rgba(15, 118, 110, 0.22);
 }
 
 .preview-card {
@@ -2152,15 +2251,13 @@ textarea {
     margin: 0 auto;
   }
 
-  .timer {
-    font-size: 48px;
-    margin: 10px 0 18px;
+  .recorder-timer {
+    font-size: 30px;
   }
 
-  .control-btn {
-    width: 50px;
-    height: 50px;
-    font-size: 18px;
+  .recorder-orb {
+    width: 96px;
+    height: 96px;
   }
 
   .audio-preview {
@@ -2320,15 +2417,13 @@ textarea {
     margin: 8px 0 12px;
   }
 
-  .timer {
-    font-size: 42px;
-    margin: 8px 0 14px;
+  .recorder-timer {
+    font-size: 26px;
   }
 
-  .control-btn {
-    width: 48px;
-    height: 48px;
-    font-size: 16px;
+  .recorder-orb {
+    width: 88px;
+    height: 88px;
   }
 
   .recorder-controls {
@@ -2394,13 +2489,13 @@ textarea {
     font-size: 18px;
   }
 
-  .timer {
-    font-size: 38px;
+  .recorder-timer {
+    font-size: 24px;
   }
 
-  .control-btn {
-    width: 44px;
-    height: 44px;
+  .recorder-orb {
+    width: 80px;
+    height: 80px;
   }
 
   .form-actions {
@@ -2442,8 +2537,8 @@ textarea {
     font-size: 16px;
   }
 
-  .timer {
-    font-size: 34px;
+  .recorder-timer {
+    font-size: 22px;
   }
 }
 
