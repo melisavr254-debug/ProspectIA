@@ -505,7 +505,11 @@ export default function AudioRecorder({
   };
 
   return (
-    <section className="recording-panel content-card recording-card">
+    <section
+      className={`recording-panel content-card recording-card ${
+        phase !== "completed" ? "recording-panel-fill" : ""
+      }`}
+    >
       {(phase === "idle" || phase === "recording" || phase === "paused") && (
         <div className="recorder-header">
           <h3>Grabación de audio</h3>
@@ -553,13 +557,11 @@ export default function AudioRecorder({
 
       {phase === "processing" && (
         <div className="processing-state">
+          <span className="processing-spinner" aria-hidden="true" />
           <p className="processing-title">Procesando audio</p>
           <p className="processing-subtitle">
             Generando transcripción y análisis...
           </p>
-          <div className="processing-meter">
-            <div className="processing-bar" />
-          </div>
         </div>
       )}
 

@@ -751,7 +751,7 @@ textarea {
 }
 
 .recorder-header {
-  text-align: left;
+  text-align: center;
   margin-bottom: 20px;
 }
 
@@ -907,9 +907,28 @@ textarea {
 }
 
 .processing-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   padding: 12px 0 24px;
   text-align: center;
   margin-bottom: 18px;
+}
+
+.processing-spinner {
+  width: 44px;
+  height: 44px;
+  margin-bottom: 18px;
+  border-radius: 50%;
+  border: 4px solid rgba(15, 118, 110, 0.15);
+  border-top-color: #0f766e;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .processing-title {
@@ -920,37 +939,9 @@ textarea {
 }
 
 .processing-subtitle {
-  margin: 8px 0 16px;
+  margin: 8px 0 0;
   color: #64748b;
   font-size: 14px;
-}
-
-.processing-meter {
-  position: relative;
-  height: 8px;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.08);
-  overflow: hidden;
-}
-
-.processing-bar {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  background: linear-gradient(90deg, #0f766e 0%, #38bdf8 100%);
-  animation: pulse-progress 1.6s ease-in-out infinite;
-}
-
-@keyframes pulse-progress {
-  0% {
-    transform: translateX(-100%);
-  }
-  50% {
-    transform: translateX(0%);
-  }
-  100% {
-    transform: translateX(100%);
-  }
 }
 
 .recorder-controls {
@@ -1932,8 +1923,18 @@ textarea {
 /* Paneles de grabación y flujo: reglas compactas para escritorio y móvil. */
 .recording-panel {
   text-align: center;
-  max-width: 560px;
-  margin: 0 auto;
+}
+
+/* Antes de que haya resultado, la tarjeta del grabador suele ser lo único
+   en la columna principal — sin esto se queda pegada arriba con un hueco
+   vacío grande debajo. Un min-height moderado (no el alto de la pantalla
+   completa, eso se veía como una caja vacía) y el contenido centrado
+   dentro, en vez de apretado arriba. */
+.recording-panel-fill {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 420px;
 }
 
 .recording-panel > h2 {
