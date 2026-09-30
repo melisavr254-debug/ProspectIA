@@ -217,6 +217,7 @@ useEffect(() => {
 const username = getUsername();
 const role = getRole();
 const isAdmin = role === "admin";
+const roleLabel = role === "admin" ? "Administrador" : "Setter";
 
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [isRetryingAnalysis, setIsRetryingAnalysis] = useState(false);
@@ -627,13 +628,32 @@ useEffect(() => {
         <button
           className="user-menu-button"
           onClick={() => setShowUserMenu(!showUserMenu)}
+          aria-haspopup="true"
+          aria-expanded={showUserMenu}
+          aria-label={`Menú de ${username}`}
         >
+          <span className="user-menu-avatar" aria-hidden="true">
+            {username.charAt(0).toUpperCase()}
+          </span>
           <span className="user-menu-name">{username}</span>
-          <span aria-hidden="true">▼</span>
+          <span className="user-menu-kebab" aria-hidden="true">⋮</span>
         </button>
 
         {showUserMenu && (
           <div className="user-dropdown">
+            <div className="user-dropdown-header">
+              <span className="user-dropdown-avatar" aria-hidden="true">
+                {username.charAt(0).toUpperCase()}
+              </span>
+
+              <div className="user-dropdown-identity">
+                <strong className="user-dropdown-name">{username}</strong>
+                <span className="user-dropdown-role">{roleLabel}</span>
+              </div>
+            </div>
+
+            <div className="user-dropdown-divider" />
+
             <button
               onClick={() =>
                 dispatch({

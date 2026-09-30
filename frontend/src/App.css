@@ -2365,6 +2365,21 @@ textarea {
     display: none;
   }
 
+  /* Mismo criterio para el usuario en la barra superior: el correo no
+     cabe junto a "ProspectIA" en una pantalla angosta — se deja solo el
+     ⋮, el nombre completo sigue visible al abrir el menú. */
+  .user-menu-name {
+    display: none;
+  }
+
+  .user-menu-avatar {
+    display: none;
+  }
+
+  .user-menu-kebab {
+    display: block;
+  }
+
   .sidebar {
     width: 260px;
     padding: 14px 10px;
@@ -3131,7 +3146,7 @@ textarea {
 .user-menu-button {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
   max-width: 100%;
   min-width: 0;
   border: none;
@@ -3140,6 +3155,29 @@ textarea {
   font-weight: 600;
   cursor: pointer;
   color: #111827;
+}
+
+.user-menu-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #e8f4f6;
+  color: #116477;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* Trigger tipo "más opciones" que reemplaza el avatar en pantallas
+   angostas — mismo menú de siempre, nomás con la pinta de la
+   referencia que mandó Meli. Oculto en escritorio. */
+.user-menu-kebab {
+  display: none;
+  font-size: 20px;
+  line-height: 1;
+  color: #64748b;
 }
 
 .user-menu-name {
@@ -3151,13 +3189,58 @@ textarea {
 
 .user-dropdown {
   position: absolute;
-  top: 35px;
+  top: 40px;
   right: 0;
-  width: 180px;
+  width: 240px;
   background: white;
-  border-radius: 12px;
+  border-radius: 14px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
   overflow: hidden;
+}
+
+.user-dropdown-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px;
+}
+
+.user-dropdown-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #e8f4f6;
+  color: #116477;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.user-dropdown-identity {
+  min-width: 0;
+}
+
+.user-dropdown-name {
+  display: block;
+  color: #111827;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-dropdown-role {
+  display: block;
+  margin-top: 2px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.user-dropdown-divider {
+  height: 1px;
+  background: #e2e8f0;
 }
 
 .user-dropdown button {
