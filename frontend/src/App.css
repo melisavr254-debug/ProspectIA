@@ -1283,10 +1283,9 @@ textarea {
 
 .expandable-card-toggle {
   width: 100%;
-  display: grid;
-  grid-template-columns: 1fr auto auto;
-  gap: 12px;
-  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -1297,7 +1296,16 @@ textarea {
   cursor: pointer;
 }
 
-.expandable-card-toggle > span:last-child {
+.expandable-card-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.expandable-card-chevron {
+  flex: 0 0 auto;
   color: #64748b;
   font-size: 18px;
 }
@@ -1363,9 +1371,13 @@ textarea {
 }
 
 .expandable-card-subtitle {
-  margin: 8px 0 0;
+  display: block;
+  width: 100%;
+  margin: 0;
   color: #64748b;
   font-size: 13px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
 }
 
 .expandable-card-title {
@@ -1373,6 +1385,13 @@ textarea {
   align-items: center;
   gap: 10px;
   min-width: 0;
+}
+
+.expandable-card-title strong {
+  display: block;
+  min-width: 0;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .expandable-card-icon {
@@ -1913,6 +1932,8 @@ textarea {
 /* Paneles de grabación y flujo: reglas compactas para escritorio y móvil. */
 .recording-panel {
   text-align: center;
+  max-width: 560px;
+  margin: 0 auto;
 }
 
 .recording-panel > h2 {
@@ -4602,10 +4623,6 @@ textarea {
     border-radius: 14px;
   }
 
-  .expandable-card-toggle {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-  }
-
   .question-list {
     gap: 10px;
     margin-top: 14px;
@@ -4756,71 +4773,17 @@ textarea {
      TARJETAS GREEN / RED / PREGUNTAS / INFORMACIÓN
      ======================================================= */
 
-  .expandable-card-toggle {
-    display: grid;
-    grid-template-columns: 1fr;
-    grid-template-rows: auto auto;
-    gap: 6px;
-
-    width: 100%;
-    min-width: 0;
-
-    text-align: left;
-  }
-
   .expandable-card-main {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-
-    width: 100%;
     min-width: 0;
   }
 
   .expandable-card-title {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-
-    min-width: 0;
     flex: 1;
   }
 
-  .expandable-card-title > div {
-    min-width: 0;
-  }
-
-  .expandable-card-title strong {
-    display: block;
-    min-width: 0;
-
-    color: #0f172a;
-    line-height: 1.25;
-    overflow-wrap: anywhere;
-  }
-
-  .expandable-card-icon {
-    flex: 0 0 auto;
-  }
-
-  .expandable-card-chevron {
-    flex: 0 0 auto;
-  }
-
   .expandable-card-subtitle {
-    display: block;
-
-    width: 100%;
-    margin: 0;
-    padding-left: 0;
-
-    color: #64748b;
     font-size: 12px;
     line-height: 1.4;
-    text-align: left;
-
-    overflow-wrap: anywhere;
   }
 
   /* =======================================================
