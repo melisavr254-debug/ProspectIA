@@ -654,12 +654,12 @@ useEffect(() => {
 
       <main className={`main-area ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
         <div className="page-content">
-          <section
-            className={`page-grid ${
-            activeView !== "new-call" ? "single-column" : ""
-          }`}
-        >
+          <section className="page-grid single-column">
           <div className="main-column">
+            {activeView === "new-call" && (
+              <WorkflowPanel currentStep={currentStep} isHistoryView={false} />
+            )}
+
             {activeView === "panel" && (
               <Panel
                 onNewCall={handleNewCall}
@@ -1131,15 +1131,6 @@ useEffect(() => {
               </>
             )}
           </div>
-
-          {activeView === "new-call" && (
-            <aside className="side-column">
-              <WorkflowPanel
-                currentStep={currentStep}
-                isHistoryView={false}
-              />
-            </aside>
-          )}
        </section>
       </div>
 
