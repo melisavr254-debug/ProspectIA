@@ -694,6 +694,18 @@ textarea {
 
 .analysis-result {
   border-left: 5px solid #f59e0b;
+  animation: result-fade-in 0.35s ease-out;
+}
+
+@keyframes result-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .analysis-result .btn-secondary {

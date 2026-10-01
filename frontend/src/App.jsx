@@ -288,6 +288,16 @@ useEffect(() => {
 }, [location.pathname]);
 
 const analysisResultRef = useRef(null);
+
+useEffect(() => {
+  // Solo al terminar de procesar una llamada recién grabada — al abrir
+  // una del historial, el usuario ya eligió verla desde arriba, saltar
+  // directo al resultado se saltaría el detalle y el audio.
+  if (analysisResult?.summary && !isHistoryView) {
+    analysisResultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+}, [analysisResult, isHistoryView]);
+
 const handleNewCall = () => {
   if (isProcessing) {
     return;
@@ -534,6 +544,9 @@ useEffect(() => {
   void handleSelectCall(callId,controller.signal,false,false);
 
   return () => controller.abort();
+  // handleSelectCall se recrea en cada render (no usa useCallback) — solo
+  // debe volver a correr cuando cambia el id de la URL, no en cada render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
 }, [callId]);
 
   const handleProcessingStarted = () => {

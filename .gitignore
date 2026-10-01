@@ -19,3 +19,7 @@ storage/summaries/*
 prospectia_backup_docker_preparacion.dump
 prospectia_backup_pre_produccion.sql
 storage_backup/transcriptions/pruebas_anita/
+
+# Respaldos locales en zip (p. ej. backend.zip) — suelen traer el .env
+# real adentro con secretos, nunca deben poder subirse por accidente.
+*.zip
