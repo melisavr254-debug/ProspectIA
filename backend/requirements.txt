@@ -8,6 +8,26 @@ dnspython==2.8.0
 email-validator==2.3.0
 fastapi==0.138.2
 faster-whisper==1.2.1
+# faster-whisper deja varias de sus propias dependencias sin techo de
+# versión (av>=11, huggingface-hub>=0.21, tqdm sin ningún límite) — pip
+# instala lo último disponible en cada build, y una de esas, av, ya
+# rompió toda transcripción en producción (ver commit "fix: transcripción
+# rota por un av (PyAV) demasiado nuevo, sin pin"): las versiones nuevas
+# de av quitaron el parámetro metadata_errors que faster-whisper 1.2.1
+# todavía usa internamente. huggingface-hub va de 0.x a 1.33.0 instalado
+# — mismo tipo de riesgo, solo que no lo hemos visto tronar todavía. Se
+# fijan las cinco a las versiones ya probadas (transcripción real
+# verificada) en vez de dejarlas a lo que pip resuelva ese día.
+av==12.3.0
+ctranslate2==4.8.2
+huggingface-hub==1.33.0
+tokenizers==0.23.2
+onnxruntime==1.30.0
+tqdm==4.70.1
+# Las trae huggingface-hub para la descarga/caché del modelo (fsspec,
+# hf-xet) — mismo motivo que arriba, se fijan en vez de dejarlas sueltas.
+fsspec==2026.9.0
+hf-xet==1.6.0
 fastapi-cli==0.0.27
 fastapi-cloud-cli==0.21.0
 fastar==0.11.0
@@ -46,5 +66,12 @@ uvloop==0.22.1
 watchfiles==1.2.0
 websockets==16.0
 pytest==7.4.2
+pluggy==1.6.0
 python-jose==3.5.0
+# python-jose tampoco les pone techo a sus propias dependencias de
+# criptografía — las usa para firmar/verificar los tokens de sesión, así
+# que se fijan igual que el resto en vez de confiar en lo que resuelva
+# pip ese día.
+ecdsa==0.19.2
+rsa==4.9.1
 passlib==1.7.4
