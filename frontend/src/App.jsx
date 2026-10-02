@@ -555,6 +555,16 @@ useEffect(() => {
 
   const handleAnalysisReady = (result) => {
     dispatch({ type: "analysisReady", result });
+
+    // La URL se quedaba en /new-call todo el tiempo, grabando, procesando
+    // y hasta con el resultado ya listo — recargar la página en ese punto
+    // no tenía forma de saber qué llamada era y regresaba a grabar de
+    // cero. Al terminar, la URL pasa a apuntar a esta llamada específica
+    // (la misma ruta que usa el historial, que ya sabe recuperar una
+    // llamada por su id), así que recargar la trae de vuelta tal cual.
+    if (currentCall?.id) {
+      navigate(`/history/${currentCall.id}`, { replace: true });
+    }
   };
 
 
