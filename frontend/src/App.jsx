@@ -430,6 +430,10 @@ const handleNewCall = () => {
           ? "Análisis actualizado correctamente."
           : summary.message,
       });
+
+      if (currentCall?.id) {
+        navigate(`/history/${currentCall.id}`, { replace: true });
+      }
     } catch (error) {
       dispatch({
         type: "copyStatus",
@@ -562,8 +566,16 @@ useEffect(() => {
     // cero. Al terminar, la URL pasa a apuntar a esta llamada específica
     // (la misma ruta que usa el historial, que ya sabe recuperar una
     // llamada por su id), así que recargar la trae de vuelta tal cual.
-    if (currentCall?.id) {
-      navigate(`/history/${currentCall.id}`, { replace: true });
+    //
+    // Se usa result.call_id (lo que manda el backend), no currentCall —
+    // este callback llega desde el onstop del MediaRecorder, que se asigna
+    // una sola vez al empezar a grabar y queda con el closure de ese
+    // momento. Si la llamada se creó justo al presionar grabar (flujo de
+    // "crear al vuelo"), ese closure todavía tenía currentCall en null, y
+    // el navigate nunca se disparaba aunque el resto de la pantalla sí se
+    // actualizara con el estado más reciente.
+    if (result?.call_id) {
+      navigate(`/history/${result.call_id}`, { replace: true });
     }
   };
 
