@@ -1496,6 +1496,14 @@ textarea {
   width: 100%;
 }
 
+.flag-detail-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
 .flag-detail-code {
   font-weight: 700;
   color: #0f172a;
@@ -4534,14 +4542,6 @@ textarea {
     overflow-wrap: anywhere;
   }
 
-  .flag-detail-header {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 12px;
-  }
-
   .flag-detail-code {
     min-width: 0;
   }
@@ -4867,14 +4867,8 @@ textarea {
   }
 
   .flag-detail-header {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-
     width: 100%;
     min-width: 0;
-    margin-bottom: 12px;
   }
 
   .flag-detail-code {
