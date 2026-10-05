@@ -50,6 +50,8 @@ function validateCompany(value) {
 }
 
 function validatePhone(value) {
+  if (!normalize(value)) return { value: "", error: "" };
+
   const result = validateSafeText(value, "El teléfono");
   if (result.error) return result;
 

@@ -31,7 +31,7 @@ const STEPS = [
   },
   {
     key: "phone",
-    question: "¿Cuál es su teléfono?",
+    question: "¿Cuál es su teléfono? (opcional)",
     type: "tel",
     placeholder: "+52 55 1234 5678",
     autoComplete: "tel",

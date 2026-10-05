@@ -81,7 +81,7 @@ class CallUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     prospect_name: Optional[StrictStr] = Field(default=None, min_length=1, max_length=150)
-    phone: Optional[StrictStr] = Field(default=None, min_length=1, max_length=30)
+    phone: Optional[StrictStr] = Field(default=None, max_length=30)
     company: Optional[StrictStr] = Field(default=None, max_length=150)
     call_datetime: Optional[datetime] = None
     initial_notes: Optional[StrictStr] = Field(default=None, max_length=5000)
@@ -93,11 +93,18 @@ class CallUpdate(BaseModel):
             return None
         return validate_person_name(value, "El nombre del prospecto")
 
-    @field_validator("phone")
+    @field_validator("phone", mode="before")
     @classmethod
     def validate_phone(cls, value: Optional[str]) -> Optional[str]:
+        # El teléfono pasó a ser opcional (mismo patrón que company abajo):
+        # sin min_length, un "" explícito limpia el campo en vez de
+        # rechazarse como si faltara.
         if value is None:
             return None
+
+        if isinstance(value, str) and not value.strip():
+            return ""
+
         return validate_phone_number(value)
 
     @field_validator("company", mode="before")

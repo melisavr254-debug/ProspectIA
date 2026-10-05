@@ -826,7 +826,7 @@ useEffect(() => {
 
                       <p>
                         <strong>Teléfono:</strong>{" "}
-                        {currentCall.phone === PLACEHOLDER_PHONE ? "—" : currentCall.phone}
+                        {!currentCall.phone || currentCall.phone === PLACEHOLDER_PHONE ? "—" : currentCall.phone}
                       </p>
 
                       <p>
