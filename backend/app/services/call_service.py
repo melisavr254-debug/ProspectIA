@@ -372,7 +372,6 @@ class CallService:
         if row:
             prospect_name, call_datetime = row[0], row[1]
             
-            # Crear nombre de descarga: prospecto_fecha.webm
             call_date = (
                 call_datetime.strftime("%d-%m-%Y") 
                 if call_datetime and isinstance(call_datetime, dt)
@@ -382,7 +381,6 @@ class CallService:
         else:
             download_filename = audio_meta.filename
         
-        # Crear FileResponse con el nombre de descarga personalizado
         return FileResponse(
             path=audio_meta.path,
             media_type=audio_meta.media_type,

@@ -124,10 +124,6 @@ export default function AdminUsers({ onBack }) {
     };
   }, []);
 
-  // -----------------------------
-  // CREAR USUARIO
-  // -----------------------------
-
   const handleChange = (event) => {
     const { name, value } = event.target;
 

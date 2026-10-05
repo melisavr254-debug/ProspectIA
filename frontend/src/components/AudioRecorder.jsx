@@ -215,7 +215,6 @@ export default function AudioRecorder({
       const y = (height - barH) / 2;
 
       ctx.fillStyle = paused ? "#d97706" : recording ? "#dc2626" : "#94a3b8";
-      // Rounded rect helper
       const r = Math.min(8, Math.floor(barWidth / 2));
       roundedRect(ctx, x, y, barWidth, barH, r);
       ctx.fill();

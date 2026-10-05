@@ -325,7 +325,6 @@ class OpenRouterProvider:
             "resumen_para_crm": {"type": "string"},
         }
 
-        # Wrap the full analysis schema under a single top-level `analysis` key
         return {
             "type": "object",
             "properties": {
@@ -510,7 +509,6 @@ class OpenRouterProvider:
 
         content = content.strip()
 
-        # Limpiar bloques Markdown si el modelo los agrega
         if content.startswith("```json"):
             content = content[len("```json"):].strip()
 

@@ -26,7 +26,6 @@ class WhisperService:
         language: str | None = None,
         beam_size: int | None = None,
     ):
-        # Allow overriding via parameters or fall back to app config
         self.model_name = model_name or config.WHISPER_MODEL_NAME
         self.device = device or config.WHISPER_DEVICE
         self.compute_type = compute_type or config.WHISPER_COMPUTE_TYPE

@@ -163,7 +163,6 @@ function appReducer(state, action) {
 
 
 function handleLogout() {
-  // Operación atómica: no usa estado del componente
   logout();
   window.location.assign("/login");
 }
@@ -245,12 +244,9 @@ const roleLabel = role === "admin" ? "Administrador" : "Setter";
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [isRetryingAnalysis, setIsRetryingAnalysis] = useState(false);
   const isRetryingAnalysisRef = useRef(false);
-  // Al recargar en /new-call/:callId o /history/:callId, currentCall
-  // arranca en null hasta que el fetch por id resuelve — sin esto, la
-  // pantalla de grabación vacía (o un hueco en blanco) alcanza a
-  // destellar un instante antes de que aparezcan los datos reales. Se
-  // deriva del estado ya existente (no un useState propio) para que se
-  // actualice solo en cuanto el fetch llena currentCall/analysisResult.
+  // currentCall arranca en null hasta que el fetch por id resuelve — sin
+  // esto, la pantalla de grabación vacía destella un instante al recargar
+  // en /new-call/:id o /history/:id, antes de que lleguen los datos.
   const isLoadingCallId = Boolean(callId) && !callLoadError && !(String(currentCall?.id) === String(callId) && analysisResult?.summary);
 
 const userMenuRef = useRef(null);
@@ -607,31 +603,18 @@ useEffect(() => {
   const handleAnalysisReady = (result) => {
     dispatch({ type: "analysisReady", result });
 
-    // La URL se quedaba en /new-call todo el tiempo, grabando, procesando
-    // y hasta con el resultado ya listo — recargar la página en ese punto
-    // no tenía forma de saber qué llamada era y regresaba a grabar de
-    // cero. Al terminar, la URL pasa a apuntar a esta llamada específica
-    // (/new-call/:id, no /history/:id — recargar ahí sí sabe recuperar la
-    // llamada por su id igual que el historial, pero sin saltar a la vista
-    // de historial: el usuario no fue al historial, solo terminó de
-    // grabar, así que la barra lateral y el resto de la pantalla se
-    // quedan como están).
-    //
-    // Se usa result.call_id (lo que manda el backend), no currentCall —
-    // este callback llega desde el onstop del MediaRecorder, que se asigna
-    // una sola vez al empezar a grabar y queda con el closure de ese
-    // momento. Si la llamada se creó justo al presionar grabar (flujo de
-    // "crear al vuelo"), ese closure todavía tenía currentCall en null, y
-    // el navigate nunca se disparaba aunque el resto de la pantalla sí se
-    // actualizara con el estado más reciente.
+    // /new-call/:id, no /history/:id — recargar aquí recupera la llamada
+    // igual que el historial, pero sin saltar a esa vista. Se usa
+    // result.call_id, no currentCall: este callback corre dentro del
+    // onstop del MediaRecorder, fijado una sola vez al empezar a grabar;
+    // si la llamada se creó al vuelo (al presionar grabar), ese closure
+    // todavía tenía currentCall en null.
     if (result?.call_id) {
       navigate(`/new-call/${result.call_id}`, { replace: true });
     }
   };
 
 
-
-  // Fetch global total of calls on app start so UI can show it immediately
 
   const {
     diagnosisInfo,

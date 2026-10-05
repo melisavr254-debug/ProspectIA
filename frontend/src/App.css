@@ -1942,7 +1942,6 @@ textarea {
   padding: 0;
 }
 
-/* Paneles de grabación y flujo: reglas compactas para escritorio y móvil. */
 .recording-panel {
   text-align: center;
 }
@@ -3364,8 +3363,6 @@ textarea {
     border-color 0.22s ease;
 }
 
-
-/* ✨ Efecto al pasar el cursor */
 
 .dashboard-stat-card:hover {
   transform: translateY(-5px);
@@ -4805,7 +4802,6 @@ textarea {
 
 @media (max-width: 900px) {
 
-  /* Las tres categorías deben apilarse */
   .filter-cards {
     display: grid;
     grid-template-columns: 1fr !important;
@@ -4820,7 +4816,6 @@ textarea {
     max-width: 100%;
   }
 
-  /* Evita que el contenido interno fuerce el ancho */
   .filter-card,
   .filter-card *,
   .question-list,

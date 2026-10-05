@@ -186,8 +186,6 @@ class SummaryValidator:
             payload["resumen_para_crm"] = summary.strip()
             return
 
-        # Si está vacío o tiene formato claramente defectuoso,
-        # reconstruirlo desde la estructura validada.
         payload["resumen_para_crm"] = cls._build_crm_summary(payload)
 
     @staticmethod
