@@ -1502,6 +1502,7 @@ textarea {
   flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 12px;
+  flex: 0 0 150px;
 }
 
 .flag-detail-code {
@@ -1597,6 +1598,8 @@ textarea {
 .flag-detail-question,
 .flag-detail-evidence,
 .flag-detail-justification {
+  flex: 1;
+  min-width: 0;
   margin-bottom: 12px;
 }
 
