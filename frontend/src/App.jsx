@@ -242,6 +242,13 @@ const roleLabel = role === "admin" ? "Administrador" : "Setter";
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [isRetryingAnalysis, setIsRetryingAnalysis] = useState(false);
   const isRetryingAnalysisRef = useRef(false);
+  // Al recargar en /new-call/:callId o /history/:callId, currentCall
+  // arranca en null hasta que el fetch por id resuelve — sin esto, la
+  // pantalla de grabación vacía (o un hueco en blanco) alcanza a
+  // destellar un instante antes de que aparezcan los datos reales. Se
+  // deriva del estado ya existente (no un useState propio) para que se
+  // actualice solo en cuanto el fetch llena currentCall/analysisResult.
+  const isLoadingCallId = Boolean(callId) && !(String(currentCall?.id) === String(callId) && analysisResult?.summary);
 
 const userMenuRef = useRef(null);
 const selectingCallRef = useRef(false);
@@ -840,7 +847,14 @@ useEffect(() => {
                   mostrando el AudioRecorder (que ya tiene su propio audio
                   guardado localmente) en vez de pisarlo con este bloque.
                 */}
-                {(isHistoryView || currentCall?.audio_filename) ? (
+                {isLoadingCallId ? (
+                  <section className="content-card recording-card recording-panel-fill">
+                    <div className="processing-state">
+                      <span className="processing-spinner" aria-hidden="true" />
+                      <p className="processing-title">Cargando llamada…</p>
+                    </div>
+                  </section>
+                ) : (isHistoryView || currentCall?.audio_filename) ? (
                   currentCall.audio_filename && (
                   <section className="content-card recording-card">
                     <AudioPreview
