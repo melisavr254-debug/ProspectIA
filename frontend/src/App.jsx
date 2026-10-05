@@ -64,6 +64,7 @@ const initialAppState = {
   // durante la creación de la llamada al presionar ▶, que pasa dentro
   // de la misma sesión de grabación.
   recordingSessionKey: 0,
+  callLoadError: false,
 };
 
 function appReducer(state, action) {
@@ -124,6 +125,7 @@ function appReducer(state, action) {
       showCRMDetails: false,
       showRecordingEndModal: false,
       recordingSessionKey: state.recordingSessionKey + 1,
+      callLoadError: false,
     };
   }
   if (action.type === "callCreated") {
@@ -194,6 +196,7 @@ function App() {
     isProcessing,
     showRecordingEndModal,
     recordingSessionKey,
+    callLoadError,
   } = state;
 
 
@@ -248,7 +251,7 @@ const roleLabel = role === "admin" ? "Administrador" : "Setter";
   // destellar un instante antes de que aparezcan los datos reales. Se
   // deriva del estado ya existente (no un useState propio) para que se
   // actualice solo en cuanto el fetch llena currentCall/analysisResult.
-  const isLoadingCallId = Boolean(callId) && !(String(currentCall?.id) === String(callId) && analysisResult?.summary);
+  const isLoadingCallId = Boolean(callId) && !callLoadError && !(String(currentCall?.id) === String(callId) && analysisResult?.summary);
 
 const userMenuRef = useRef(null);
 const selectingCallRef = useRef(false);
@@ -527,6 +530,8 @@ const handleSelectCall = async (callId,signal,shouldNavigate = true,useSelection
       },
     });
 
+    dispatch({ type: "callLoadError", value: false });
+
     if (!response.ok) {
       throw new Error("No se pudo cargar la llamada.");
     }
@@ -560,6 +565,7 @@ const handleSelectCall = async (callId,signal,shouldNavigate = true,useSelection
   } catch (error) {
     if (error.name === "AbortError") return;
     console.error("Error al cargar la llamada:", error);
+    dispatch({ type: "callLoadError", value: true });
   } finally {
   selectingCallRef.current = false;
 }
@@ -847,7 +853,24 @@ useEffect(() => {
                   mostrando el AudioRecorder (que ya tiene su propio audio
                   guardado localmente) en vez de pisarlo con este bloque.
                 */}
-                {isLoadingCallId ? (
+                {callLoadError ? (
+                  <section className="content-card recording-card recording-panel-fill">
+                    <div className="processing-state">
+                      <p className="processing-title">No se pudo cargar la llamada</p>
+                      <p className="processing-subtitle">Revisa tu conexión e intenta de nuevo.</p>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => {
+                          dispatch({ type: "callLoadError", value: false });
+                          void handleSelectCall(callId, undefined, false, false, location.pathname.startsWith("/new-call/") ? "new-call" : "history");
+                        }}
+                      >
+                        Reintentar
+                      </button>
+                    </div>
+                  </section>
+                ) : isLoadingCallId ? (
                   <section className="content-card recording-card recording-panel-fill">
                     <div className="processing-state">
                       <span className="processing-spinner" aria-hidden="true" />
