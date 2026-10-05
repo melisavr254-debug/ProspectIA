@@ -8,6 +8,7 @@ function AppRouter() {
       <Route path="/login" element={<LoginRoute />} />
       <Route path="/panel" element={<App />} />
       <Route path="/new-call" element={<App />} />
+      <Route path="/new-call/:callId" element={<App />} />
       <Route path="/history" element={<App />} />
       <Route path="/history/:callId" element={<App />} />
       <Route path="/settings" element={<App />} />

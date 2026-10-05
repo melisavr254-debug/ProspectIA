@@ -38,6 +38,10 @@ const getViewFromPath = (pathname) => {
         return "history";
       }
 
+      if (pathname.startsWith("/new-call/")) {
+        return "new-call";
+      }
+
       return "panel";
   }
 };
@@ -86,6 +90,22 @@ function appReducer(state, action) {
       isHistoryView: true,
       currentStep: "summary",
       activeView: "history",
+      isProcessing: false,
+      expandedSections: {},
+      showCRMDetails: false,
+    };
+  }
+  if (action.type === "newCallSelected") {
+    // Igual que historyCallSelected (recupera la llamada desde el backend
+    // tras una recarga), pero para /new-call/:callId — se queda en la
+    // vista de "nueva llamada" en vez de saltar a historial, porque no es
+    // que el usuario haya entrado al historial, solo terminó de grabar.
+    return {
+      ...state,
+      currentCall: action.call,
+      analysisResult: action.result,
+      isHistoryView: false,
+      currentStep: "summary",
       isProcessing: false,
       expandedSections: {},
       showCRMDetails: false,
@@ -432,7 +452,7 @@ const handleNewCall = () => {
       });
 
       if (currentCall?.id) {
-        navigate(`/history/${currentCall.id}`, { replace: true });
+        navigate(isHistoryView ? `/history/${currentCall.id}` : `/new-call/${currentCall.id}`, { replace: true });
       }
     } catch (error) {
       dispatch({
@@ -485,8 +505,8 @@ const handleNewCall = () => {
     }
   };
 
-const handleSelectCall = async (callId,signal,shouldNavigate = true,useSelectionGuard = true) => {
-  
+const handleSelectCall = async (callId,signal,shouldNavigate = true,useSelectionGuard = true,view = "history") => {
+
   if (useSelectionGuard) {
   if (selectingCallRef.current) return;
   selectingCallRef.current = true;
@@ -515,7 +535,7 @@ const handleSelectCall = async (callId,signal,shouldNavigate = true,useSelection
     }
 
     dispatch({
-      type: "historyCallSelected",
+      type: view === "new-call" ? "newCallSelected" : "historyCallSelected",
       call: callDetail,
       result: {
         ...callDetail,
@@ -545,7 +565,21 @@ useEffect(() => {
     return () => controller.abort();
   }
 
-  void handleSelectCall(callId,controller.signal,false,false);
+  const isNewCallRoute = location.pathname.startsWith("/new-call/");
+
+  // Si este cambio de callId viene de nuestro propio navigate justo al
+  // terminar de grabar (no de una recarga), el estado en memoria ya tiene
+  // el resultado correcto — pedirlo de nuevo al backend es redundante y
+  // de paso dispararía un re-render innecesario del bloque de audio.
+  if (
+    isNewCallRoute &&
+    String(currentCall?.id) === String(callId) &&
+    analysisResult?.summary
+  ) {
+    return () => controller.abort();
+  }
+
+  void handleSelectCall(callId,controller.signal,false,false,isNewCallRoute ? "new-call" : "history");
 
   return () => controller.abort();
   // handleSelectCall se recrea en cada render (no usa useCallback) — solo
@@ -564,8 +598,11 @@ useEffect(() => {
     // y hasta con el resultado ya listo — recargar la página en ese punto
     // no tenía forma de saber qué llamada era y regresaba a grabar de
     // cero. Al terminar, la URL pasa a apuntar a esta llamada específica
-    // (la misma ruta que usa el historial, que ya sabe recuperar una
-    // llamada por su id), así que recargar la trae de vuelta tal cual.
+    // (/new-call/:id, no /history/:id — recargar ahí sí sabe recuperar la
+    // llamada por su id igual que el historial, pero sin saltar a la vista
+    // de historial: el usuario no fue al historial, solo terminó de
+    // grabar, así que la barra lateral y el resto de la pantalla se
+    // quedan como están).
     //
     // Se usa result.call_id (lo que manda el backend), no currentCall —
     // este callback llega desde el onstop del MediaRecorder, que se asigna
@@ -575,7 +612,7 @@ useEffect(() => {
     // el navigate nunca se disparaba aunque el resto de la pantalla sí se
     // actualizara con el estado más reciente.
     if (result?.call_id) {
-      navigate(`/history/${result.call_id}`, { replace: true });
+      navigate(`/new-call/${result.call_id}`, { replace: true });
     }
   };
 
@@ -795,7 +832,15 @@ useEffect(() => {
                   </section>
                 )}
 
-                {isHistoryView ? (
+                {/*
+                  currentCall.audio_filename solo llega por una recarga en
+                  frío (historyCallSelected/newCallSelected trajeron la
+                  llamada del backend) — una grabación recién terminada en
+                  esta misma sesión no lo trae, así que en ese caso sigue
+                  mostrando el AudioRecorder (que ya tiene su propio audio
+                  guardado localmente) en vez de pisarlo con este bloque.
+                */}
+                {(isHistoryView || currentCall?.audio_filename) ? (
                   currentCall.audio_filename && (
                   <section className="content-card recording-card">
                     <AudioPreview
