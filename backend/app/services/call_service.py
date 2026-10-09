@@ -2,7 +2,7 @@ from app.schemas.call_history_list_response import CallHistoryListResponse
 from app.schemas.call_stats_response import CallStatsResponse
 from datetime import datetime
 
-from fastapi import HTTPException, UploadFile
+from fastapi import BackgroundTasks, HTTPException, UploadFile
 from fastapi.responses import PlainTextResponse
 
 from app.ai.summary_service import CallSummaryInput, SummaryService
@@ -126,6 +126,7 @@ class CallService:
         self,
         call_id: int,
         file: UploadFile,
+        background_tasks: BackgroundTasks,
         user_id: int | None = None,
     ) -> AudioResponse:
         call_data = self.repository.get_recording_context(
@@ -155,60 +156,121 @@ class CallService:
             ) from exc
 
         try:
-            transcription = self.whisper_service.transcribe(str(audio.path))
-        except Exception as exc:
-            logger.exception("Error transcribiendo el audio de la llamada %s", call_id)
-            self.audio_service.delete(audio.path)
-            raise HTTPException(
-                status_code=500,
-                detail="No fue posible transcribir el audio",
-            ) from exc
-
-        try:
-            row = self.repository.update_audio(
+            row = self.repository.save_audio_pending(
                 call_id=call_id,
                 filename=filename,
                 audio_path=str(audio.path),
                 mime_type=audio.media_type,
                 size_bytes=audio.size_bytes,
-                duration_seconds=transcription.duration_seconds,
-                transcription=transcription.text,
             )
         except Exception as exc:
-            logger.exception("Error actualizando la llamada %s tras transcribir", call_id)
+            logger.exception("Error guardando la llamada %s tras subir el audio", call_id)
             self.audio_service.delete(audio.path)
             raise HTTPException(
                 status_code=500,
-                detail="No fue posible actualizar la llamada",
+                detail="No fue posible guardar la llamada",
             ) from exc
 
-        analysis_context = self.repository.get_analysis_context(call_id,user_id=user_id,)
-        if not analysis_context:
-            raise HTTPException(status_code=404, detail="Llamada no encontrada")
-
-        summary = self._analyze_transcription(
+        # Transcribir y analizar puede tomar varios minutos en una llamada
+        # real — hacerlo aquí (bloqueando la respuesta) significa que
+        # cualquier proxy delante del backend (p. ej. Cloudflare, con un
+        # límite de ~100s) corta la conexión antes de que el backend
+        # termine, aunque nginx mismo esté configurado para esperar más. La
+        # respuesta regresa en cuanto el audio queda guardado; el frontend
+        # consulta GET /calls/{id} hasta ver un status final (analyzed,
+        # analysis_failed o transcription_failed).
+        background_tasks.add_task(
+            self._process_audio_background,
             call_id=call_id,
-            analysis_context=analysis_context,
-            transcription=transcription.text,
-            duration_seconds=transcription.duration_seconds,
+            audio_path=str(audio.path),
+            filename=filename,
+            mime_type=audio.media_type,
+            size_bytes=audio.size_bytes,
+            user_id=user_id,
         )
 
         return AudioResponse(
             call_id=row[0],
             filename=row[1],
             audio_path=row[2],
-            status=summary.status,
+            status=row[3],
             stream_url=f"/api/calls/{call_id}/audio/stream",
             download_url=f"/api/calls/{call_id}/audio/download",
             transcription_download_url=(
                 f"/api/calls/{call_id}/transcription/download"
             ),
-            summary=summary,
-            message=(
-                "Audio, transcripción y análisis generados correctamente"
-                if summary.status == "analyzed"
-                else summary.message
-            ),
+            summary=None,
+            message="Audio guardado; transcribiendo y analizando en segundo plano.",
+        )
+
+    def _process_audio_background(
+        self,
+        *,
+        call_id: int,
+        audio_path: str,
+        filename: str,
+        mime_type: str,
+        size_bytes: int,
+        user_id: int | None,
+    ) -> None:
+        """Transcribe + analyze a just-uploaded call outside the request.
+
+        Runs after upload_audio has already responded. Any failure here
+        must land in a terminal status (transcription_failed /
+        analysis_failed) — there's no caller left to raise an HTTPException
+        to, so swallowing an exception without updating status would leave
+        the call stuck at "processing" forever, spinning on the frontend's
+        poll.
+        """
+        try:
+            transcription = self.whisper_service.transcribe(audio_path)
+        except Exception:
+            logger.exception(
+                "Error transcribiendo el audio de la llamada %s (segundo plano)",
+                call_id,
+            )
+            try:
+                self.repository.change_status(call_id, "transcription_failed")
+            except Exception:
+                logger.exception(
+                    "No se pudo marcar transcription_failed en la llamada %s",
+                    call_id,
+                )
+            return
+
+        try:
+            self.repository.update_audio(
+                call_id=call_id,
+                filename=filename,
+                audio_path=audio_path,
+                mime_type=mime_type,
+                size_bytes=size_bytes,
+                duration_seconds=transcription.duration_seconds,
+                transcription=transcription.text,
+            )
+        except Exception:
+            logger.exception(
+                "Error guardando la transcripción de la llamada %s (segundo plano)",
+                call_id,
+            )
+            return
+
+        analysis_context = self.repository.get_analysis_context(call_id, user_id=user_id)
+        if not analysis_context:
+            logger.error(
+                "La llamada %s ya no existe/no es accesible al intentar analizarla "
+                "(segundo plano)",
+                call_id,
+            )
+            return
+
+        # _analyze_transcription ya deja status=analyzed o analysis_failed
+        # según corresponda — nadie espera su valor de regreso aquí.
+        self._analyze_transcription(
+            call_id=call_id,
+            analysis_context=analysis_context,
+            transcription=transcription.text,
+            duration_seconds=transcription.duration_seconds,
         )
 
     def retry_analysis(

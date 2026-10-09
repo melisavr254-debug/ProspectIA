@@ -1,8 +1,9 @@
+import asyncio
 import io
 from datetime import datetime
 from types import SimpleNamespace
 
-from fastapi import UploadFile
+from fastapi import BackgroundTasks, UploadFile
 from starlette.datastructures import Headers
 
 from app.schemas.call_schema import CallUpdate
@@ -15,6 +16,9 @@ class FakeRepository:
 
     def get_recording_context(self, call_id, user_id=None):
         return ("Prospecto", datetime.now())
+
+    def save_audio_pending(self, **kwargs):
+        return (kwargs["call_id"], kwargs["filename"], kwargs["audio_path"], "processing")
 
     def update_audio(self, **kwargs):
         return (kwargs["call_id"], kwargs["filename"], kwargs["audio_path"], "transcribed")
@@ -110,7 +114,7 @@ class FakeSuccessfulSummaryService:
         }
 
 
-def test_upload_audio_returns_partial_success_when_ai_analysis_fails():
+def test_upload_audio_responds_immediately_and_processes_in_background():
     repository = FakeRepository()
     service = CallService(
         repository=repository,
@@ -125,12 +129,44 @@ def test_upload_audio_returns_partial_success_when_ai_analysis_fails():
         headers=Headers({"content-type": "audio/webm"}),
     )
 
-    response = service.upload_audio(7, file)
+    background_tasks = BackgroundTasks()
+    response = service.upload_audio(7, file, background_tasks)
 
-    assert response.status == "analysis_failed"
-    assert response.summary.status == "analysis_failed"
-    assert response.summary.message.startswith("Audio y transcripción guardados")
+
+    assert response.status == "processing"
+    assert response.summary is None
+    assert repository.changed_status is None
+
+    asyncio.run(background_tasks())
+
     assert repository.changed_status == (7, "analysis_failed")
+
+
+def test_background_processing_marks_transcription_failed_on_transcribe_error():
+    class FailingWhisperService:
+        def transcribe(self, path):
+            raise RuntimeError("modelo no disponible")
+
+    repository = FakeRepository()
+    service = CallService(
+        repository=repository,
+        audio_service=FakeAudioService(),
+        whisper_service=FailingWhisperService(),
+        summary_service=FakeSummaryService(),
+    )
+
+    file = UploadFile(
+        filename="audio.webm",
+        file=io.BytesIO(b"audio"),
+        headers=Headers({"content-type": "audio/webm"}),
+    )
+
+    background_tasks = BackgroundTasks()
+    service.upload_audio(7, file, background_tasks)
+
+    asyncio.run(background_tasks())
+
+    assert repository.changed_status == (7, "transcription_failed")
 
 
 def test_retry_analysis_uses_the_saved_transcription_without_reuploading_audio():
@@ -209,8 +245,7 @@ def test_update_call_fills_in_the_real_prospect_data_after_a_quick_start():
     assert response.message == "Datos de la llamada actualizados correctamente"
     assert repository.received_kwargs["call_id"] == 9
     assert repository.received_kwargs["user_id"] == 3
-    # Solo se mandan los campos presentes en el request — company/call_datetime/
-    # initial_notes no se tocan cuando no se envían, para no pisarlos.
+    
     assert set(repository.received_kwargs["fields"]) == {"prospect_name", "phone"}
 
 

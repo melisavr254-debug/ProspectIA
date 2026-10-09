@@ -11,5 +11,8 @@ class AudioResponse(BaseModel):
     stream_url: str
     download_url: str
     transcription_download_url: str
-    summary: SummaryResponse
+    # None right after upload: transcription and analysis run in a
+    # background task and aren't done yet by the time this responds. The
+    # frontend polls GET /calls/{id} for the final result.
+    summary: SummaryResponse | None = None
     message: str

@@ -2,7 +2,7 @@ from app.schemas.call_history_list_response import CallHistoryListResponse
 from app.schemas.call_stats_response import CallStatsResponse
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Path, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Path, UploadFile
 from app.security.jwt import get_current_user
 from fastapi.responses import FileResponse, PlainTextResponse
 
@@ -98,6 +98,7 @@ def get_call_detail(
 @router.post("/{call_id}/audio", response_model=AudioResponse)
 def upload_call_audio(
     call_id: CallId,
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     current_user: dict = Depends(get_current_user),
 ) -> AudioResponse:
@@ -106,6 +107,7 @@ def upload_call_audio(
     return service.upload_audio(
         call_id,
         file,
+        background_tasks,
         user_id=user_id,
     )
 

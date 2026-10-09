@@ -35,15 +35,11 @@ OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 
 OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL")
 
-# Modelos de respaldo, separados por coma, probados en orden si el modelo
-# principal falla del lado del servidor (proveedor caído, saturado, etc.).
-# OpenRouter lo maneja él mismo dentro de la misma petición cuando se manda
-# el campo "models" (lista) en vez de "model" (uno solo) — cubre el punto
-# débil de un modelo con un solo proveedor de infraestructura detrás (p.
-# ej. Ling Fin siempre nos ha respondido desde DeepInfra únicamente). No
-# sustituye nuestros propios reintentos: esto no detecta una respuesta
-# "vacía", con un token filtrado, o un 402 por saldo — esas siguen
-# dependiendo del reintento en SummaryService.
+# Modelos de respaldo probados en orden si el principal falla del lado del
+# servidor — OpenRouter los intenta dentro de la misma petición cuando se
+# manda "models" (lista) en vez de "model". No sustituye nuestros propios
+# reintentos (respuesta vacía, token filtrado, 402 por saldo siguen
+# dependiendo del retry en SummaryService).
 OPENROUTER_FALLBACK_MODELS = [
     model.strip()
     for model in os.getenv("OPENROUTER_FALLBACK_MODELS", "").split(",")
@@ -57,22 +53,15 @@ OPENROUTER_URL = os.getenv(
 
 OPENROUTER_TIMEOUT = _int_env("OPENROUTER_TIMEOUT", "60")
 
-# Techo de tokens de salida por llamada al modelo. OpenRouter rechaza la
-# petición de entrada si el saldo de la cuenta no alcanza para cubrir este
-# número al 100%, sin importar cuánto vaya a generar realmente el modelo
-# — con 28000 (el máximo que admite el esquema) un saldo bajo pero
-# suficiente para el análisis real ya se rechazaba de entrada. Las
-# respuestas reales que hemos visto usan mucho menos que esto.
+# OpenRouter rechaza la petición de entrada si el saldo no alcanza para
+# cubrir este número al 100%, sin importar cuánto vaya a generar
+# realmente el modelo — por eso no se deja en el máximo del esquema.
 OPENROUTER_MAX_TOKENS = _int_env("OPENROUTER_MAX_TOKENS", "8000")
 
-# Transcripciones con menos palabras que esto se marcan "no evaluable" sin
-# llamar a la IA — el prompt fijo (instrucciones + esquema) pesa decenas de
-# miles de caracteres sin importar qué tan corta sea la transcripción, así
-# que evaluar algo obviamente insuficiente (silencio, una grabación que
-# falló) desperdicia esa parte fija en pura pérdida. A propósito muy bajo:
-# una llamada real, aunque sea un rechazo rápido, ya trae más palabras que
-# esto — solo debe atrapar transcripciones casi vacías, nunca una
-# conversación real por breve que sea.
+# Transcripciones más cortas que esto se marcan "no evaluable" sin llamar
+# a la IA — el prompt fijo pesa decenas de miles de caracteres sin
+# importar qué tan corta sea la transcripción. A propósito muy bajo: solo
+# debe atrapar grabaciones casi vacías, nunca una conversación real breve.
 MIN_TRANSCRIPTION_WORDS = _int_env("MIN_TRANSCRIPTION_WORDS", "10")
 
 

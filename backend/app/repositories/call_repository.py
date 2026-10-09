@@ -43,9 +43,8 @@ class CallRepository:
                 )
                 return cursor.fetchone()
 
-    # Whitelist of columns the partial-update endpoint may touch — fields
-    # come from CallUpdate (a Pydantic model), never raw user input, but
-    # this keeps the SQL column list provably fixed either way.
+    # Whitelist de columnas que el update parcial puede tocar — ya vienen
+    # de CallUpdate (Pydantic), pero esto deja la lista de SQL fija también.
     _UPDATABLE_METADATA_FIELDS = frozenset(
         {"prospect_name", "phone", "company", "call_datetime", "initial_notes"}
     )
@@ -241,6 +240,50 @@ class CallRepository:
 
                 return cursor.fetchone()
 
+    def save_audio_pending(
+        self,
+        *,
+        call_id: int,
+        filename: str,
+        audio_path: str,
+        mime_type: str,
+        size_bytes: int,
+    ):
+        """Record the just-uploaded file before transcription/analysis run.
+
+        Separate from update_audio so the upload request can return as soon
+        as the file is saved — transcription and AI analysis happen in a
+        background task afterward (see CallService._process_audio_background),
+        keeping the request itself short regardless of how long a real call
+        takes to transcribe. A long-running synchronous request is what a
+        proxy in front of the app (e.g. Cloudflare) can time out on well
+        before the backend is actually done.
+        """
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    UPDATE calls
+                    SET audio_filename = %s,
+                        audio_path = %s,
+                        audio_mime_type = %s,
+                        audio_size_bytes = %s,
+                        status = %s,
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE id = %s
+                    RETURNING id, audio_filename, audio_path, status;
+                    """,
+                    (
+                        filename,
+                        audio_path,
+                        mime_type,
+                        size_bytes,
+                        "processing",
+                        call_id,
+                    ),
+                )
+                return cursor.fetchone()
+
     def update_audio(
         self,
         *,
@@ -402,7 +445,7 @@ class CallRepository:
             )
             parameters.extend(["%información insuficiente%", "%informacion insuficiente%"])
         elif filter_name == "failed":
-            conditions.append("status = 'analysis_failed'")
+            conditions.append("status IN ('analysis_failed', 'transcription_failed')")
 
         where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
 
@@ -469,7 +512,7 @@ class CallRepository:
                         ) AS insufficient,
 
                         COUNT(*) FILTER (
-                            WHERE status = 'analysis_failed'
+                            WHERE status IN ('analysis_failed', 'transcription_failed')
                         ) AS failed,
 
                         AVG(ai_score) FILTER (

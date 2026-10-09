@@ -46,6 +46,33 @@ const getViewFromPath = (pathname) => {
   }
 };
 
+const TERMINAL_CALL_STATUSES = new Set([
+  "analyzed",
+  "analysis_failed",
+  "transcription_failed",
+]);
+
+const STATUS_FALLBACK_MESSAGES = {
+  analysis_failed:
+    "Audio y transcripción guardados; no fue posible generar el análisis con IA.",
+  transcription_failed:
+    "No fue posible transcribir el audio. Vuelve a grabar la llamada.",
+};
+
+const buildAnalysisResult = (callDetail, callId) => ({
+  ...callDetail,
+  summary: {
+    status: callDetail.status,
+    summary: callDetail.ai_summary || "",
+    crm_summary: callDetail.crm_summary || "",
+    score: callDetail.ai_score,
+    diagnosis: callDetail.ai_diagnosis,
+    ai_json: callDetail.ai_json,
+    message: STATUS_FALLBACK_MESSAGES[callDetail.status],
+  },
+  transcription_download_url: `/api/calls/${callId}/transcription/download`,
+});
+
 const initialAppState = {
   currentCall: null,
   analysisResult: null,
@@ -59,12 +86,14 @@ const initialAppState = {
   activeView: getViewFromPath(window.location.pathname),
   isProcessing: false,
   showRecordingEndModal: false,
-  // Fuerza un AudioRecorder nuevo (sin audio/estado de la llamada
-  // anterior) solo cuando se empieza de cero explícitamente — nunca
-  // durante la creación de la llamada al presionar ▶, que pasa dentro
-  // de la misma sesión de grabación.
+  // Fuerza un AudioRecorder nuevo solo al empezar de cero explícitamente,
+  // nunca durante la creación de la llamada al presionar ▶.
   recordingSessionKey: 0,
   callLoadError: false,
+  
+  isPollingAnalysis: false,
+
+  analysisTimedOut: false,
 };
 
 function appReducer(state, action) {
@@ -97,10 +126,8 @@ function appReducer(state, action) {
     };
   }
   if (action.type === "newCallSelected") {
-    // Igual que historyCallSelected (recupera la llamada desde el backend
-    // tras una recarga), pero para /new-call/:callId — se queda en la
-    // vista de "nueva llamada" en vez de saltar a historial, porque no es
-    // que el usuario haya entrado al historial, solo terminó de grabar.
+    // Como historyCallSelected, pero se queda en "nueva llamada" en vez de
+    // saltar a historial — el usuario no entró al historial, solo recargó.
     return {
       ...state,
       currentCall: action.call,
@@ -126,6 +153,8 @@ function appReducer(state, action) {
       showRecordingEndModal: false,
       recordingSessionKey: state.recordingSessionKey + 1,
       callLoadError: false,
+      isPollingAnalysis: false,
+      analysisTimedOut: false,
     };
   }
   if (action.type === "callCreated") {
@@ -140,6 +169,8 @@ function appReducer(state, action) {
       expandedSections: {},
       showCRMDetails: false,
       showRecordingEndModal: false,
+      isPollingAnalysis: false,
+      analysisTimedOut: false,
     };
   }
   if (action.type === "callUpdated") {
@@ -148,7 +179,7 @@ function appReducer(state, action) {
       currentCall: { ...state.currentCall, ...action.call },
     };
   }
-  if (action.type === "analysisReady") return { ...state, isProcessing: false, analysisResult: action.result, expandedSections: {}, showCRMDetails: false, currentStep: "summary" };
+  if (action.type === "analysisReady") return { ...state, isProcessing: false, isPollingAnalysis: false, analysisTimedOut: false, analysisResult: action.result, expandedSections: {}, showCRMDetails: false, currentStep: "summary" };
   if (action.type === "processingStarted") {
     return {
       ...state,
@@ -196,6 +227,8 @@ function App() {
     showRecordingEndModal,
     recordingSessionKey,
     callLoadError,
+    isPollingAnalysis,
+    analysisTimedOut,
   } = state;
 
 
@@ -244,15 +277,16 @@ const roleLabel = role === "admin" ? "Administrador" : "Setter";
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [isRetryingAnalysis, setIsRetryingAnalysis] = useState(false);
   const isRetryingAnalysisRef = useRef(false);
-  // currentCall arranca en null hasta que el fetch por id resuelve — sin
-  // esto, la pantalla de grabación vacía destella un instante al recargar
-  // en /new-call/:id o /history/:id, antes de que lleguen los datos.
-  const isLoadingCallId = Boolean(callId) && !callLoadError && !(String(currentCall?.id) === String(callId) && analysisResult?.summary);
+  const isLoadingCallId = Boolean(callId) && !callLoadError && !(
+    String(currentCall?.id) === String(callId) &&
+    (analysisResult?.summary || isPollingAnalysis || analysisTimedOut)
+  );
 
 const userMenuRef = useRef(null);
 const selectingCallRef = useRef(false);
 const copyInProgressRef = useRef(false);
 const downloadInProgressRef = useRef(false);
+const pollGenerationRef = useRef(0);
 
 useEffect(() => {
   const handleClickOutside = (event) => {
@@ -278,10 +312,8 @@ useEffect(() => {
 }, []);
 
 useEffect(() => {
-  // The browser's back/forward cache can restore this page exactly as it
-  // was left — dropdown open and all — instead of a fresh render. A
-  // persisted pageshow event marks that restoration; closing transient UI
-  // like this menu on it keeps "going back" from looking broken.
+  // El bfcache puede restaurar la página tal como se dejó (menú abierto y
+  // todo) en vez de un render fresco — se cierra el menú en ese caso.
   const handlePageShow = (event) => {
     if (event.persisted) {
       setShowUserMenu(false);
@@ -316,9 +348,9 @@ useEffect(() => {
 const analysisResultRef = useRef(null);
 
 useEffect(() => {
-  // Solo al terminar de procesar una llamada recién grabada — al abrir
-  // una del historial, el usuario ya eligió verla desde arriba, saltar
-  // directo al resultado se saltaría el detalle y el audio.
+  // Solo al terminar de procesar una grabación nueva — al abrir una del
+  // historial el usuario ya eligió verla, saltar al resultado se saltaría
+  // el detalle y el audio.
   if (analysisResult?.summary && !isHistoryView) {
     analysisResultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -329,6 +361,7 @@ const handleNewCall = () => {
     return;
   }
 
+  pollGenerationRef.current += 1;
   dispatch({ type: "resetCall", view: "new-call" });
 
   if (location.pathname !== "/new-call") {
@@ -511,6 +544,54 @@ const handleNewCall = () => {
     }
   };
 
+  const POLL_INTERVAL_MS = 4000;
+  const POLL_MAX_WAIT_MS = 10 * 60 * 1000;
+
+  // Subir el audio ya no espera la transcripción + análisis de IA (corren
+  // después, en segundo plano) — una llamada real puede tardar minutos, y
+  // mantener la petición abierta todo ese tiempo es lo que permitía que
+  // Cloudflare (límite ~100s) la cortara con un 504 antes de que el
+  // backend terminara. Aquí se consulta el estado hasta verlo resuelto.
+  const pollCallStatus = async (callId, generation) => {
+    const startedAt = Date.now();
+
+    while (Date.now() - startedAt < POLL_MAX_WAIT_MS) {
+      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+
+      if (pollGenerationRef.current !== generation) {
+        return;
+      }
+
+      try {
+        const response = await apiFetch(`${API_URL}/api/calls/${callId}`, {
+          headers: { Authorization: `Bearer ${getToken()}` },
+        });
+
+        if (pollGenerationRef.current !== generation) {
+          return;
+        }
+
+        if (!response.ok) {
+          continue;
+        }
+
+        const callDetail = await response.json();
+
+        if (TERMINAL_CALL_STATUSES.has(callDetail.status)) {
+          dispatch({ type: "analysisReady", result: buildAnalysisResult(callDetail, callId) });
+          return;
+        }
+      } catch (error) {
+        console.error("Error consultando el estado de la llamada:", error);
+      }
+    }
+
+    if (pollGenerationRef.current === generation) {
+      dispatch({ type: "isPollingAnalysis", value: false });
+      dispatch({ type: "analysisTimedOut", value: true });
+    }
+  };
+
 const handleSelectCall = async (callId,signal,shouldNavigate = true,useSelectionGuard = true,view = "history") => {
 
   if (useSelectionGuard) {
@@ -542,22 +623,21 @@ const handleSelectCall = async (callId,signal,shouldNavigate = true,useSelection
       navigate(`/history/${callId}`);
     }
 
+    const isTerminal = TERMINAL_CALL_STATUSES.has(callDetail.status);
+
     dispatch({
       type: view === "new-call" ? "newCallSelected" : "historyCallSelected",
       call: callDetail,
-      result: {
-        ...callDetail,
-        summary: {
-          status: callDetail.status,
-          summary: callDetail.ai_summary || "",
-          crm_summary: callDetail.crm_summary || "",
-          score: callDetail.ai_score,
-          diagnosis: callDetail.ai_diagnosis,
-          ai_json: callDetail.ai_json,
-        },
-        transcription_download_url: `/api/calls/${callId}/transcription/download`,
-      },
+      result: isTerminal ? buildAnalysisResult(callDetail, callId) : null,
     });
+
+    pollGenerationRef.current += 1;
+
+  
+    if (!isTerminal) {
+      dispatch({ type: "isPollingAnalysis", value: true });
+      void pollCallStatus(callId, pollGenerationRef.current);
+    }
   } catch (error) {
     if (error.name === "AbortError") return;
     console.error("Error al cargar la llamada:", error);
@@ -576,14 +656,13 @@ useEffect(() => {
 
   const isNewCallRoute = location.pathname.startsWith("/new-call/");
 
-  // Si este cambio de callId viene de nuestro propio navigate justo al
-  // terminar de grabar (no de una recarga), el estado en memoria ya tiene
-  // el resultado correcto — pedirlo de nuevo al backend es redundante y
-  // de paso dispararía un re-render innecesario del bloque de audio.
+  // Si este cambio de callId viene de nuestro propio navigate (grabación
+  // recién terminada, no una recarga), el estado ya está siguiendo esta
+  // llamada — pedirla de nuevo pisaría el poll que ya está corriendo.
   if (
     isNewCallRoute &&
     String(currentCall?.id) === String(callId) &&
-    analysisResult?.summary
+    (analysisResult?.summary || isPollingAnalysis)
   ) {
     return () => controller.abort();
   }
@@ -591,8 +670,6 @@ useEffect(() => {
   void handleSelectCall(callId,controller.signal,false,false,isNewCallRoute ? "new-call" : "history");
 
   return () => controller.abort();
-  // handleSelectCall se recrea en cada render (no usa useCallback) — solo
-  // debe volver a correr cuando cambia el id de la URL, no en cada render.
   // eslint-disable-next-line react-hooks/exhaustive-deps
 }, [callId]);
 
@@ -600,18 +677,28 @@ useEffect(() => {
     dispatch({ type: "processingStarted" });
   };
 
-  const handleAnalysisReady = (result) => {
-    dispatch({ type: "analysisReady", result });
+  const handleRetryPolling = () => {
+    if (!currentCall?.id) return;
 
-    // /new-call/:id, no /history/:id — recargar aquí recupera la llamada
-    // igual que el historial, pero sin saltar a esa vista. Se usa
-    // result.call_id, no currentCall: este callback corre dentro del
-    // onstop del MediaRecorder, fijado una sola vez al empezar a grabar;
-    // si la llamada se creó al vuelo (al presionar grabar), ese closure
-    // todavía tenía currentCall en null.
-    if (result?.call_id) {
-      navigate(`/new-call/${result.call_id}`, { replace: true });
+    dispatch({ type: "analysisTimedOut", value: false });
+    dispatch({ type: "isPollingAnalysis", value: true });
+    pollGenerationRef.current += 1;
+    void pollCallStatus(currentCall.id, pollGenerationRef.current);
+  };
+
+  const handleAnalysisReady = (result) => {
+    if (!result?.call_id) {
+      return;
     }
+
+    // Se usa result.call_id, no currentCall: este callback corre dentro del
+    // onstop del MediaRecorder, fijado una sola vez al grabar — si la
+    // llamada se creó al vuelo, ese closure todavía tenía currentCall null.
+    navigate(`/new-call/${result.call_id}`, { replace: true });
+
+    dispatch({ type: "isPollingAnalysis", value: true });
+    pollGenerationRef.current += 1;
+    void pollCallStatus(result.call_id, pollGenerationRef.current);
   };
 
 
@@ -828,14 +915,7 @@ useEffect(() => {
                   </section>
                 )}
 
-                {/*
-                  currentCall.audio_filename solo llega por una recarga en
-                  frío (historyCallSelected/newCallSelected trajeron la
-                  llamada del backend) — una grabación recién terminada en
-                  esta misma sesión no lo trae, así que en ese caso sigue
-                  mostrando el AudioRecorder (que ya tiene su propio audio
-                  guardado localmente) en vez de pisarlo con este bloque.
-                */}
+                {/* currentCall.audio_filename solo llega por una recarga en frío */}
                 {callLoadError ? (
                   <section className="content-card recording-card recording-panel-fill">
                     <div className="processing-state">
@@ -896,6 +976,32 @@ useEffect(() => {
                   </div>
                 )}
 
+                {!analysisResult?.summary && isPollingAnalysis && (
+                  <section className="content-card recording-card">
+                    <div className="processing-state">
+                      <span className="processing-spinner" aria-hidden="true" />
+                      <p className="processing-title">Transcribiendo y analizando con IA…</p>
+                      <p className="processing-subtitle">
+                        Puede tardar unos minutos en llamadas largas — no hace falta quedarse en esta pantalla.
+                      </p>
+                    </div>
+                  </section>
+                )}
+
+                {!analysisResult?.summary && analysisTimedOut && (
+                  <section className="content-card recording-card">
+                    <div className="processing-state">
+                      <p className="processing-title">Esto está tardando más de lo normal</p>
+                      <p className="processing-subtitle">
+                        El audio ya se guardó — puede seguir procesándose del lado del servidor.
+                      </p>
+                      <button type="button" className="btn-secondary" onClick={handleRetryPolling}>
+                        Verificar de nuevo
+                      </button>
+                    </div>
+                  </section>
+                )}
+
                 {analysisResult?.summary && (
                   <section className="content-card analysis-result" ref={analysisResultRef}>
                     <div className="card-title-row">
@@ -904,7 +1010,9 @@ useEffect(() => {
                         <p>
                           {analysisResult.summary.status === "analysis_failed"
                             ? "El audio y la transcripción quedaron guardados, pero el análisis no pudo completarse."
-                            : "Revisa el resumen antes de registrarlo en el CRM."}
+                            : analysisResult.summary.status === "transcription_failed"
+                              ? "El audio quedó guardado, pero no fue posible transcribirlo."
+                              : "Revisa el resumen antes de registrarlo en el CRM."}
                         </p>
                       </div>
 
@@ -944,7 +1052,8 @@ useEffect(() => {
                       <p className="copy-feedback">{copyStatus}</p>
                     )}
 
-                    {analysisResult.summary.status === "analysis_failed" ? (
+                    {analysisResult.summary.status === "analysis_failed" ||
+                    analysisResult.summary.status === "transcription_failed" ? (
                       <div className="summary-grid">
                         <p>
                           <strong>Estado:</strong> Pendiente de análisis
@@ -952,14 +1061,16 @@ useEffect(() => {
                         <p>
                           <strong>Mensaje:</strong> {analysisResult.summary.message}
                         </p>
-                        <button
-                          type="button"
-                          className="btn-secondary"
-                          onClick={handleRetryAnalysis}
-                          disabled={isRetryingAnalysis}
-                        >
-                          {isRetryingAnalysis ? "Reintentando…" : "Reintentar análisis"}
-                        </button>
+                        {analysisResult.summary.status === "analysis_failed" && (
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            onClick={handleRetryAnalysis}
+                            disabled={isRetryingAnalysis}
+                          >
+                            {isRetryingAnalysis ? "Reintentando…" : "Reintentar análisis"}
+                          </button>
+                        )}
                       </div>
                     ) : (
                       <div className="summary-dashboard">
