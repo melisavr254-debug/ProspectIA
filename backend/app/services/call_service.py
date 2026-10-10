@@ -192,7 +192,6 @@ class CallService:
         return AudioResponse(
             call_id=row[0],
             filename=row[1],
-            audio_path=row[2],
             status=row[3],
             stream_url=f"/api/calls/{call_id}/audio/stream",
             download_url=f"/api/calls/{call_id}/audio/download",
@@ -253,6 +252,13 @@ class CallService:
                 "Error guardando la transcripción de la llamada %s (segundo plano)",
                 call_id,
             )
+            try:
+                self.repository.change_status(call_id, "transcription_failed")
+            except Exception:
+                logger.exception(
+                    "No se pudo marcar transcription_failed en la llamada %s",
+                    call_id,
+                )
             return
 
         analysis_context = self.repository.get_analysis_context(call_id, user_id=user_id)
@@ -262,6 +268,13 @@ class CallService:
                 "(segundo plano)",
                 call_id,
             )
+            try:
+                self.repository.change_status(call_id, "analysis_failed")
+            except Exception:
+                logger.exception(
+                    "No se pudo marcar analysis_failed en la llamada %s",
+                    call_id,
+                )
             return
 
         # _analyze_transcription ya deja status=analyzed o analysis_failed
@@ -286,6 +299,16 @@ class CallService:
                 status_code=409,
                 detail="La llamada no tiene una transcripción disponible para analizar",
             )
+        if call.status == "processing":
+            # La transcripción en segundo plano (ver
+            # _process_audio_background) todavía no termina — llamar aquí
+            # encima dispararía un segundo análisis sobre texto que ni
+            # siquiera existe todavía, o dos a la vez sobre la misma
+            # llamada en cuanto sí exista.
+            raise HTTPException(
+                status_code=409,
+                detail="La llamada todavía se está transcribiendo; espera a que termine.",
+            )
 
         return self._analyze_transcription(
             call_id=call_id,
@@ -299,6 +322,32 @@ class CallService:
             transcription=transcription,
             duration_seconds=call.audio_duration_seconds,
         )
+
+    def sweep_stuck_calls(self) -> None:
+        """Resolve calls a previous process left mid-way (see main.py's startup).
+
+        "transcribed" already has a real transcription saved — nothing
+        lost, so it's worth actually re-running the analysis instead of
+        just giving up on it. "processing" never finished transcribing;
+        there's no partial result to resume, so it's marked failed
+        instead of silently re-transcribing a batch of audio on every
+        restart.
+        """
+        for call_id, status in self.repository.list_stuck_calls():
+            try:
+                if status == "transcribed":
+                    self.retry_analysis(call_id, user_id=None)
+                else:
+                    self.repository.change_status(call_id, "transcription_failed")
+                logger.info(
+                    "Llamada %s (estaba en %s) resuelta al arrancar", call_id, status
+                )
+            except Exception:
+                logger.exception(
+                    "No se pudo resolver la llamada %s (estaba en %s) al arrancar",
+                    call_id,
+                    status,
+                )
 
     def _analyze_transcription(
         self,

@@ -1,3 +1,4 @@
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
@@ -5,16 +6,43 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import ENABLE_DB_CHECK, get_cors_origins
 from app.database.connection import test_database_connection
-from app.routes.calls import router as calls_router
+from app.routes.calls import router as calls_router, service as call_service
 from app.routes.auth import router as auth_router
 from app.routes.admin import router as admin_router
 from app.security.rate_limit import RateLimitMiddleware
 from app.services.bootstrap import ensure_admin_bootstrap
+from app.utils.logger import logger
+
+
+def _warm_whisper_model() -> None:
+    try:
+        call_service.whisper_service.load_model()
+        logger.info("Modelo de Whisper precargado al arrancar")
+    except Exception:
+        # No tumba el arranque: si falla (p. ej. sin red todavía), la
+        # primera transcripción real simplemente lo vuelve a intentar —
+        # load_model() ya es idempotente (ver whisper_service.py).
+        logger.exception("No se pudo precargar el modelo de Whisper al arrancar")
+
+
+def _sweep_stuck_calls() -> None:
+    try:
+        call_service.sweep_stuck_calls()
+    except Exception:
+        logger.exception("Error al revisar llamadas atoradas al arrancar")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     ensure_admin_bootstrap()
+    # En hilos aparte, no bloqueando el arranque: así /health responde de
+    # inmediato y el contenedor se marca sano mientras el modelo (hasta
+    # ~483MB en la primera descarga) se carga en paralelo, y cualquier
+    # llamada que un reinicio anterior haya dejado a medias (ver
+    # CallService.sweep_stuck_calls) se resuelve sin que un setter tenga
+    # que notarlo o intervenir.
+    threading.Thread(target=_warm_whisper_model, daemon=True).start()
+    threading.Thread(target=_sweep_stuck_calls, daemon=True).start()
     yield
 
 

@@ -395,6 +395,22 @@ class CallRepository:
 
                 return cursor.fetchone()
 
+    def list_stuck_calls(self) -> list[tuple[int, str]]:
+        """Calls left mid-process by a server restart (see sweep in main.py).
+
+        This app runs as a single process with no persistent job queue —
+        whatever was "processing" (transcribing) or "transcribed"
+        (transcribed, analysis not run yet) when the process last stopped
+        has no worker left anywhere that could still be working on it, so
+        every row this returns is, by construction, orphaned.
+        """
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    "SELECT id, status FROM calls WHERE status IN ('processing', 'transcribed');"
+                )
+                return cursor.fetchall()
+
     def change_status(self, call_id: int, status: str):
         with get_connection() as conn:
             with conn.cursor() as cursor:

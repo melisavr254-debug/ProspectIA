@@ -12,10 +12,14 @@ storage/audios/*
 !storage/audios/.gitkeep
 storage/audios/*
 storage/transcriptions/*
-storage/summaries/* 
+storage/summaries/*
 !storage/audios/.gitkeep
 !storage/transcriptions/.gitkeep
 !storage/summaries/.gitkeep
+# Caché de descarga del modelo de Whisper (ver backend/Dockerfile,
+# HF_HOME) — se guarda aquí para sobrevivir reconstrucciones del
+# contenedor, pero es binario pesado (~500MB), nunca debe subirse a git.
+storage/hf-cache/
 prospectia_backup_docker_preparacion.dump
 prospectia_backup_pre_produccion.sql
 storage_backup/transcriptions/pruebas_anita/
@@ -23,3 +27,10 @@ storage_backup/transcriptions/pruebas_anita/
 # Respaldos locales en zip (p. ej. backend.zip) — suelen traer el .env
 # real adentro con secretos, nunca deben poder subirse por accidente.
 *.zip
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/

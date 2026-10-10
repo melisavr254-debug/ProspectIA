@@ -334,3 +334,49 @@ def test_mark_recording_start_raises_404_when_the_call_does_not_belong_to_the_us
         assert False, "Debía lanzar HTTPException"
     except Exception as exc:
         assert exc.status_code == 404
+
+
+def test_sweep_stuck_calls_retries_transcribed_and_fails_processing():
+    class StuckCallsRepository:
+        def __init__(self):
+            self.status_changes = []
+            self.saved_analysis = None
+
+        def list_stuck_calls(self):
+            return [(1, "transcribed"), (2, "processing")]
+
+        def get_by_id(self, call_id, user_id=None):
+            now = datetime.now()
+            return (
+                call_id, "Prospecto", "+521234567890", "Empresa", "Setter", now,
+                None, "llamada.webm", "/tmp/llamada.webm", "audio/webm", 123,
+                12.5, "Transcripción guardada", None, None, None, None, None,
+                None, "transcribed", now, now,
+            )
+
+        def change_status(self, call_id, status):
+            self.status_changes.append((call_id, status))
+            return (call_id, status)
+
+        def save_ai_analysis(self, **kwargs):
+            self.saved_analysis = kwargs
+            return (
+                kwargs["call_id"], kwargs["ai_summary"], kwargs["crm_summary"],
+                kwargs["score"], kwargs["diagnosis"], datetime.now(), "analyzed",
+            )
+
+    repository = StuckCallsRepository()
+    service = CallService(
+        repository=repository,
+        summary_service=FakeSuccessfulSummaryService(),
+    )
+
+    service.sweep_stuck_calls()
+
+    # La 1 (transcribed) sí tenía transcripción guardada -> se reintenta
+    # el análisis de verdad, no solo se marca como fallida.
+    assert repository.saved_analysis is not None
+    assert repository.saved_analysis["call_id"] == 1
+    # La 2 (processing) nunca llegó a transcribirse -> no hay nada que
+    # reintentar, se marca fallida.
+    assert (2, "transcription_failed") in repository.status_changes
