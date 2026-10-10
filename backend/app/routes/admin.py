@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends
+import psycopg
+from fastapi import APIRouter, Depends, HTTPException
 
 from app.security.jwt import require_admin
 from app.services.admin_service import AdminService
@@ -44,7 +45,13 @@ def create_user(
     data: AdminUserCreate,
     current_user: dict = Depends(require_admin),
 ):
-    return service.create_user(data)
+    try:
+        return service.create_user(data)
+    except psycopg.errors.UniqueViolation as exc:
+        raise HTTPException(
+            status_code=409,
+            detail="Ya existe un usuario con ese nombre",
+        ) from exc
 
 @router.patch(
     "/users/{user_id}/status",
@@ -56,11 +63,18 @@ def update_user_status(
     data: AdminUserStatusUpdate,
     current_user: dict = Depends(require_admin),
 ):
-    return service.update_user_status(
-        user_id=user_id,
-        is_active=data.is_active,
-        current_user_id=current_user["user_id"],
-    )
+    try:
+        result = service.update_user_status(
+            user_id=user_id,
+            is_active=data.is_active,
+            current_user_id=current_user["user_id"],
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if not result:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+    return result
 
 @router.patch(
     "/users/{user_id}/password",
@@ -71,7 +85,10 @@ def reset_user_password(
     data: AdminPasswordReset,
     current_user: dict = Depends(require_admin),
 ):
-    return service.reset_user_password(
+    result = service.reset_user_password(
         user_id=user_id,
         password=data.password,
     )
+    if not result:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+    return result

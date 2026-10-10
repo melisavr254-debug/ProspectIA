@@ -89,8 +89,14 @@ class CallUpdate(BaseModel):
     @field_validator("prospect_name")
     @classmethod
     def validate_prospect_name(cls, value: Optional[str]) -> Optional[str]:
+        # None aquí solo puede significar que se mandó null explícito — el
+        # campo simplemente ausente del request nunca llega a este
+        # validador (exclude_unset en el service). A diferencia de
+        # phone/company, el nombre no tiene un "vacío" legítimo (la
+        # columna es NOT NULL): dejar pasar None producía un 500 crudo de
+        # Postgres en vez de un 422 claro.
         if value is None:
-            return None
+            raise ValueError("El nombre del prospecto no puede quedar vacío")
         return validate_person_name(value, "El nombre del prospecto")
 
     @field_validator("phone", mode="before")
@@ -98,9 +104,12 @@ class CallUpdate(BaseModel):
     def validate_phone(cls, value: Optional[str]) -> Optional[str]:
         # El teléfono pasó a ser opcional (mismo patrón que company abajo):
         # sin min_length, un "" explícito limpia el campo en vez de
-        # rechazarse como si faltara.
+        # rechazarse como si faltara. null se trata igual que "" (la
+        # intención de quien manda null es la misma: no hay teléfono) en
+        # vez de dejarlo pasar como None, que violaría el NOT NULL de la
+        # columna con un 500 crudo.
         if value is None:
-            return None
+            return ""
 
         if isinstance(value, str) and not value.strip():
             return ""

@@ -29,6 +29,15 @@ from app.utils.input_validation import validate_password, validate_username
 def create_admin(username: str, password: str, role: str, reset: bool) -> None:
     username = validate_username(username)
     password = validate_password(password)
+    # validate_password no trae este chequeo (también la usa el login, que
+    # debe aceptar contraseñas ya existentes más cortas) — este script sí
+    # está CREANDO una contraseña nueva, así que aquí sí aplica el mismo
+    # mínimo de 12 caracteres que ya exigen los demás endpoints de
+    # creación/cambio. El prompt de abajo ya lo anuncia; esto lo hace
+    # cumplir de verdad en vez de solo avisar.
+    if len(password) < 12:
+        print("La contraseña debe tener al menos 12 caracteres.")
+        sys.exit(1)
     password_hash = hash_password(password)
 
     with get_connection() as conn:

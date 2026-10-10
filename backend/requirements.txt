@@ -66,3 +66,8 @@ python-jose==3.5.0
 ecdsa==0.19.2
 rsa==4.9.1
 passlib==1.7.4
+# passlib 1.7.4 no trae bcrypt como dependencia propia — sin fijarla,
+# instala lo que pip resuelva ese día, y la serie 5.x de bcrypt rompe
+# passlib 1.7.4 por completo (login deja de funcionar). 4.0.1 es la
+# última probada compatible.
+bcrypt==4.0.1

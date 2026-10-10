@@ -120,6 +120,14 @@ def validate_username(value: str) -> str:
 
 
 def validate_password(value: str) -> str:
+    # Sin mínimo de longitud aquí a propósito: login_request.py también
+    # usa esta regla para validar el formato de la contraseña al iniciar
+    # sesión, y esa sí debe aceptar cualquier contraseña que ya exista en
+    # la base (creada antes de que existiera esta regla, o por otra vía),
+    # no solo las que cumplen el mínimo actual. El mínimo de 12
+    # caracteres se exige en cada lugar donde se CREA o CAMBIA una
+    # contraseña (los schemas de creación de usuario y cambio/reseteo, y
+    # scripts/create_admin.py), no aquí.
     if not isinstance(value, str):
         raise ValueError("La contraseña debe ser texto")
     if not value:
