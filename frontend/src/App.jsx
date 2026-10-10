@@ -90,10 +90,12 @@ const initialAppState = {
   // nunca durante la creación de la llamada al presionar ▶.
   recordingSessionKey: 0,
   callLoadError: false,
-  
   isPollingAnalysis: false,
-
   analysisTimedOut: false,
+  // Último status visto antes de rendirse (ver pollCallStatus) — decide si
+  // al tardarse se puede ofrecer completar el análisis a mano o si hace
+  // falta volver a grabar.
+  lastKnownCallStatus: null,
 };
 
 function appReducer(state, action) {
@@ -155,6 +157,7 @@ function appReducer(state, action) {
       callLoadError: false,
       isPollingAnalysis: false,
       analysisTimedOut: false,
+      lastKnownCallStatus: null,
     };
   }
   if (action.type === "callCreated") {
@@ -171,6 +174,7 @@ function appReducer(state, action) {
       showRecordingEndModal: false,
       isPollingAnalysis: false,
       analysisTimedOut: false,
+      lastKnownCallStatus: null,
     };
   }
   if (action.type === "callUpdated") {
@@ -179,7 +183,7 @@ function appReducer(state, action) {
       currentCall: { ...state.currentCall, ...action.call },
     };
   }
-  if (action.type === "analysisReady") return { ...state, isProcessing: false, isPollingAnalysis: false, analysisTimedOut: false, analysisResult: action.result, expandedSections: {}, showCRMDetails: false, currentStep: "summary" };
+  if (action.type === "analysisReady") return { ...state, isProcessing: false, isPollingAnalysis: false, analysisTimedOut: false, lastKnownCallStatus: null, analysisResult: action.result, expandedSections: {}, showCRMDetails: false, currentStep: "summary" };
   if (action.type === "processingStarted") {
     return {
       ...state,
@@ -229,6 +233,7 @@ function App() {
     callLoadError,
     isPollingAnalysis,
     analysisTimedOut,
+    lastKnownCallStatus,
   } = state;
 
 
@@ -554,6 +559,7 @@ const handleNewCall = () => {
   // backend terminara. Aquí se consulta el estado hasta verlo resuelto.
   const pollCallStatus = async (callId, generation) => {
     const startedAt = Date.now();
+    let lastKnownStatus = null;
 
     while (Date.now() - startedAt < POLL_MAX_WAIT_MS) {
       await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
@@ -576,6 +582,7 @@ const handleNewCall = () => {
         }
 
         const callDetail = await response.json();
+        lastKnownStatus = callDetail.status;
 
         if (TERMINAL_CALL_STATUSES.has(callDetail.status)) {
           dispatch({ type: "analysisReady", result: buildAnalysisResult(callDetail, callId) });
@@ -589,6 +596,13 @@ const handleNewCall = () => {
     if (pollGenerationRef.current === generation) {
       dispatch({ type: "isPollingAnalysis", value: false });
       dispatch({ type: "analysisTimedOut", value: true });
+      // "transcribed" significa que ya hay transcripción guardada — el
+      // análisis de IA es lo único que falta, y eso SÍ se puede completar
+      // a mano con /calls/:id/analysis (el mismo endpoint de "Reintentar
+      // análisis"), sin necesidad de volver a grabar. "processing" (o
+      // desconocido) significa que ni la transcripción llegó a guardarse
+      // — ahí no hay nada que reintentar del lado del servidor.
+      dispatch({ type: "lastKnownCallStatus", value: lastKnownStatus });
     }
   };
 
@@ -681,6 +695,7 @@ useEffect(() => {
     if (!currentCall?.id) return;
 
     dispatch({ type: "analysisTimedOut", value: false });
+    dispatch({ type: "lastKnownCallStatus", value: null });
     dispatch({ type: "isPollingAnalysis", value: true });
     pollGenerationRef.current += 1;
     void pollCallStatus(currentCall.id, pollGenerationRef.current);
@@ -992,12 +1007,31 @@ useEffect(() => {
                   <section className="content-card recording-card">
                     <div className="processing-state">
                       <p className="processing-title">Esto está tardando más de lo normal</p>
-                      <p className="processing-subtitle">
-                        El audio ya se guardó — puede seguir procesándose del lado del servidor.
-                      </p>
-                      <button type="button" className="btn-secondary" onClick={handleRetryPolling}>
-                        Verificar de nuevo
-                      </button>
+                      {lastKnownCallStatus === "transcribed" ? (
+                        <>
+                          <p className="processing-subtitle">
+                            El audio ya se transcribió — solo falta generar el análisis de IA.
+                          </p>
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            onClick={handleRetryAnalysis}
+                            disabled={isRetryingAnalysis}
+                          >
+                            {isRetryingAnalysis ? "Generando…" : "Generar análisis ahora"}
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <p className="processing-subtitle">
+                            El audio ya se guardó. Si sigue sin resolverse tras otro intento, vuelve a
+                            grabar la llamada.
+                          </p>
+                          <button type="button" className="btn-secondary" onClick={handleRetryPolling}>
+                            Verificar de nuevo
+                          </button>
+                        </>
+                      )}
                     </div>
                   </section>
                 )}
