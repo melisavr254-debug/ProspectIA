@@ -13,7 +13,21 @@ import { API_URL } from "./config/api";
 import { PLACEHOLDER_PROSPECT_NAME, PLACEHOLDER_PHONE } from "./config/callPlaceholders";
 import {apiFetch,getToken,isAuthenticated,logout,getUsername,getRole,} from "./utils/auth";
 import {classificationClass,createSafeFilename,diagnosisClass,getAnalysisViewModel,getItemText,} from "./utils/analysis";
-import "./App.css";
+// Dividido en varios archivos por área de la app (antes un solo App.css de
+// ~5100 líneas) — el orden de estos imports importa: debe ser el mismo en
+// que las reglas vivían en el archivo original, para que la cascada CSS
+// resuelva exactamente igual que antes.
+import "./styles/shell.css";
+import "./styles/analysis-result.css";
+import "./styles/shell-responsive.css";
+import "./styles/history.css";
+import "./styles/login.css";
+import "./styles/user-menu.css";
+import "./styles/panel.css";
+import "./styles/settings.css";
+import "./styles/settings-forms.css";
+import "./styles/diagnosis-cards.css";
+import "./styles/responsive.css";
 
 const getViewFromPath = (pathname) => {
   switch (pathname) {
@@ -1041,11 +1055,6 @@ useEffect(() => {
                       streamUrl={`/api/calls/${currentCall.id}/audio/stream`}
                       downloadUrl={`/api/calls/${currentCall.id}/audio/download`}
                       filename={currentCall.audio_filename}
-                      transcriptionDownloadUrl={
-                        currentCall.transcription
-                          ? `/api/calls/${currentCall.id}/transcription/download`
-                          : null
-                      }
                     />
                   </section>
                   )

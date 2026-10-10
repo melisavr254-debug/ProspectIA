@@ -127,7 +127,7 @@ export default function AccountSettings({ onManageUsers }) {
             CONFIGURACIÓN
           </span>
 
-          <h2>Mi cuenta</h2>
+          <h1>Mi cuenta</h1>
 
           <p>
             Consulta tu cuenta y administra tu seguridad.
@@ -189,7 +189,7 @@ export default function AccountSettings({ onManageUsers }) {
 
         <div className="settings-subsection-header">
           <div>
-            <h3>Seguridad</h3>
+            <h2>Seguridad</h2>
 
             <p>
               Cambia tu contraseña para mantener segura
@@ -428,7 +428,7 @@ export default function AccountSettings({ onManageUsers }) {
                 ADMINISTRACIÓN
               </span>
 
-              <h3>Usuarios</h3>
+              <h2>Usuarios</h2>
 
               <p>
                 Administra las cuentas que tienen acceso

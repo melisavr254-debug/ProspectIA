@@ -268,7 +268,7 @@ export default function AdminUsers({ onBack }) {
             ADMINISTRACIÓN
           </span>
 
-          <h2>Usuarios</h2>
+          <h1>Usuarios</h1>
 
           <p>
             Gestiona las cuentas que pueden acceder a
