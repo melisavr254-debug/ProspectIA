@@ -58,6 +58,11 @@ export default function CallHistory({ onSelectCall }) {
   const [calls, setCalls] = useState([]);
   const [totalCalls, setTotalCalls] = useState(0);
   const [search, setSearch] = useState("");
+  // El cuadro de texto usa `search` directo (para que escribir se sienta
+  // instantáneo); la búsqueda real al backend usa esta versión con
+  // espera — sin esto, cada letra tecleada dispara su propia consulta
+  // completa (dos queries: COUNT + SELECT) contra toda la tabla.
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -72,6 +77,14 @@ export default function CallHistory({ onSelectCall }) {
   );
 
   useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
     const isMountedRef = { current: true };
     const controller = new AbortController();
 
@@ -80,7 +93,7 @@ export default function CallHistory({ onSelectCall }) {
       setError("");
 
       try {
-        const searchValidation = validateSearchText(search);
+        const searchValidation = validateSearchText(debouncedSearch);
 
         if (searchValidation.error) {
           throw new Error(searchValidation.error);
@@ -181,7 +194,7 @@ export default function CallHistory({ onSelectCall }) {
       isMountedRef.current = false;
       controller.abort();
     };
-  }, [search, filter, page]);
+  }, [debouncedSearch, filter, page]);
 
   const goToPage = (nextPage) => {
     setPage(
