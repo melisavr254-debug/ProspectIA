@@ -3,6 +3,13 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
+from app.ai.rubric import (
+    ALLOWED_CLASSIFICATIONS,
+    EXPECTED_FILTERS,
+    EXPECTED_QUESTION_CODES,
+    FILTER_ORDER,
+)
+
 
 class SummaryValidationError(ValueError):
     """Raised when a model response does not satisfy the summary contract."""
@@ -11,18 +18,16 @@ class SummaryValidationError(ValueError):
 class SummaryValidator:
     """Validates the required sections of an AI analysis response."""
 
-    EXPECTED_QUESTION_CODES = {f"{group}.{number}" for group in range(1, 4) for number in range(1, 6)}
-    ALLOWED_CLASSIFICATIONS = {
-    "Green Flag",
-    "Red Flag",
-    "Pregunta no realizada",
-    "Información insuficiente",
-}
-
-    EXPECTED_FILTERS = {"Problema", "Preparación", "Personalidad"}
-    # Orden fijo para reconstruir puntuacion_por_filtro de forma determinista
-    # (coincide con FILTER_DEFINITIONS del frontend).
-    FILTER_ORDER = ["Problema", "Preparación", "Personalidad"]
+    # Antes definidas aquí mismo (y por separado en el esquema de
+    # function-calling de openrouter_provider.py) — ahora ambos leen de
+    # app/ai/rubric.py, la única copia del lado de Python. El frontend
+    # (FILTER_DEFINITIONS) sigue siendo una copia deliberada en otro
+    # lenguaje: no hay forma de compartir esto sin un paso de generación de
+    # código entre Python y JS, que no se justifica para 3 nombres fijos.
+    EXPECTED_QUESTION_CODES = EXPECTED_QUESTION_CODES
+    ALLOWED_CLASSIFICATIONS = ALLOWED_CLASSIFICATIONS
+    EXPECTED_FILTERS = EXPECTED_FILTERS
+    FILTER_ORDER = FILTER_ORDER
 
     @staticmethod
     def _normalize_classification(value: Any) -> Any:
@@ -244,24 +249,6 @@ class SummaryValidator:
             
         return True
     
-    @staticmethod
-    def _looks_like_malformed_crm_summary(summary: str) -> bool:
-        if not summary or not isinstance(summary, str):
-            return False
-
-        normalized = summary.strip()
-
-        if "DATOS DE IDENTIFICACIÓN" not in normalized:
-            return False
-
-        if "DIAGNÓSTICO DEL PROSPECTO" in normalized and "\n" in normalized:
-            return False
-
-        return (
-            "DATOS DE IDENTIFICACIÓNFecha de llamada:" in normalized
-                or "DATOS DE IDENTIFICACIÓNHora de inicio:" in normalized
-            )
-
     @staticmethod
     def _text_or_placeholder(value: Any, fallback: str) -> str:
         if isinstance(value, str) and value.strip():

@@ -14,7 +14,11 @@ router = APIRouter(
     tags=["Administration"],
 )
 
-service = AdminService()
+_service = AdminService()
+
+
+def get_admin_service() -> AdminService:
+    return _service
 
 
 @router.get("/test")
@@ -34,6 +38,7 @@ def admin_test(
 )
 def list_users(
     current_user: dict = Depends(require_admin),
+    service: AdminService = Depends(get_admin_service),
 ):
     return service.list_users()
 
@@ -44,6 +49,7 @@ def list_users(
 def create_user(
     data: AdminUserCreate,
     current_user: dict = Depends(require_admin),
+    service: AdminService = Depends(get_admin_service),
 ):
     try:
         return service.create_user(data)
@@ -62,6 +68,7 @@ def update_user_status(
     user_id: int,
     data: AdminUserStatusUpdate,
     current_user: dict = Depends(require_admin),
+    service: AdminService = Depends(get_admin_service),
 ):
     try:
         result = service.update_user_status(
@@ -84,6 +91,7 @@ def reset_user_password(
     user_id: int,
     data: AdminPasswordReset,
     current_user: dict = Depends(require_admin),
+    service: AdminService = Depends(get_admin_service),
 ):
     result = service.reset_user_password(
         user_id=user_id,

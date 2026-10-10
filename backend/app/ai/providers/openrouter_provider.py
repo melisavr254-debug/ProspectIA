@@ -6,6 +6,7 @@ from typing import Any
 
 import httpx
 
+from app.ai.rubric import ALLOWED_CLASSIFICATIONS, FILTER_ORDER
 from app.config import (
     OPENROUTER_API_KEY,
     OPENROUTER_FALLBACK_MODELS,
@@ -207,7 +208,7 @@ class OpenRouterProvider:
         filter_score = {
             "type": "object",
             "properties": {
-                "filtro": {"type": "string", "enum": ["Problema", "Preparación", "Personalidad"]},
+                "filtro": {"type": "string", "enum": list(FILTER_ORDER)},
                 "green_flags": {"type": "integer", "minimum": 0, "maximum": 5},
                 "total_preguntas": {"type": "integer", "minimum": 0, "maximum": 5},
             },
@@ -218,16 +219,11 @@ class OpenRouterProvider:
             "type": "object",
             "properties": {
                 "codigo_pregunta": {"type": "string"},
-                "filtro": {"type": "string", "enum": ["Problema", "Preparación", "Personalidad"]},
+                "filtro": {"type": "string", "enum": list(FILTER_ORDER)},
                 "pregunta": {"type": "string"},
                 "clasificacion": {
                     "type": "string",
-                    "enum": [
-                        "Green Flag",
-                        "Red Flag",
-                        "Pregunta no realizada",
-                        "Información insuficiente",
-                    ],
+                    "enum": list(ALLOWED_CLASSIFICATIONS),
                 },
                 "evidencia": {"type": "string"},
                 "justificacion": {"type": "string"},

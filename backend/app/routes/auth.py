@@ -13,14 +13,18 @@ router = APIRouter(
     tags=["Authentication"],
 )
 
-service = AuthService()
+_service = AuthService()
+
+
+def get_auth_service() -> AuthService:
+    return _service
 
 
 @router.post(
     "/login",
     response_model=LoginResponse,
 )
-def login(data: LoginRequest):
+def login(data: LoginRequest, service: AuthService = Depends(get_auth_service)):
 
     token, username, role = service.login(
     data.username,
@@ -44,6 +48,7 @@ def login(data: LoginRequest):
 def change_password(
     data: PasswordChange,
     current_user: dict = Depends(get_current_user),
+    service: AuthService = Depends(get_auth_service),
 ):
     try:
         service.change_password(
