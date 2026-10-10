@@ -10,6 +10,73 @@ from app.ai.validators.summary_validator import SummaryValidator
 
 
 class SummaryValidatorTests(unittest.TestCase):
+    def test_validate_repairs_literal_percent_encoded_accents_from_the_model(self) -> None:
+        # Visto en producción: algunos modelos (sobre todo los gratuitos de
+        # OpenRouter) devuelven "Informaci%C3%B3n" en vez de "Información"
+        # — los bytes UTF-8 de la tilde, sin decodificar, como texto literal.
+        payload = {
+            "diagnostico_prospecto": {
+                "llamada_evaluable": False,
+                "motivo_no_evaluable": (
+                    "La transcripci%C3%B3n es extremadamente corta (16 "
+                    "segundos) y contiene solo mensaje t%C3%A9cnico de "
+                    "verificaci%C3%B3n de grabaci%C3%B3n."
+                ),
+                "puntuacion_total": 0,
+                "diagnostico": "Informaci%C3%B3n insuficiente – Llamada no evaluable",
+                "green_flags": [],
+                "red_flags": [],
+                "preguntas_no_realizadas": [],
+                "informacion_insuficiente": [],
+            },
+            "puntuacion_por_filtro": [
+                {"filtro": "Problema", "green_flags": 0, "total_preguntas": 5},
+                {"filtro": "Preparación", "green_flags": 0, "total_preguntas": 5},
+                {"filtro": "Personalidad", "green_flags": 0, "total_preguntas": 5},
+            ],
+            "preguntas_evaluadas": [],
+            "resumen_para_crm": "Datos y diagn%C3%B3stico",
+            "resumen_general": "",
+            "proxima_accion_sugerida": "",
+        }
+
+        result = SummaryValidator().validate(payload)
+
+        diagnosis = result["diagnostico_prospecto"]
+        self.assertEqual(diagnosis["diagnostico"], "Información insuficiente – Llamada no evaluable")
+        self.assertIn("transcripción es extremadamente corta", diagnosis["motivo_no_evaluable"])
+        self.assertIn("técnico de verificación de grabación", diagnosis["motivo_no_evaluable"])
+
+    def test_validate_leaves_ordinary_percent_signs_alone(self) -> None:
+        payload = {
+            "diagnostico_prospecto": {
+                "llamada_evaluable": False,
+                "motivo_no_evaluable": "Ofreció un descuento del 20% y un anticipo del 50%.",
+                "puntuacion_total": 0,
+                "diagnostico": "Información insuficiente – Llamada no evaluable",
+                "green_flags": [],
+                "red_flags": [],
+                "preguntas_no_realizadas": [],
+                "informacion_insuficiente": [],
+            },
+            "puntuacion_por_filtro": [
+                {"filtro": "Problema", "green_flags": 0, "total_preguntas": 5},
+                {"filtro": "Preparación", "green_flags": 0, "total_preguntas": 5},
+                {"filtro": "Personalidad", "green_flags": 0, "total_preguntas": 5},
+            ],
+            "preguntas_evaluadas": [],
+            "resumen_para_crm": "Datos y diagnóstico",
+            "resumen_general": "",
+            "proxima_accion_sugerida": "",
+        }
+
+        result = SummaryValidator().validate(payload)
+
+        self.assertEqual(
+            result["diagnostico_prospecto"]["motivo_no_evaluable"],
+            "Ofreció un descuento del 20% y un anticipo del 50%.",
+        )
+
     def test_validate_accepts_non_evaluable_call_with_zero_filter_scores(self) -> None:
         payload = {
             "diagnostico_prospecto": {

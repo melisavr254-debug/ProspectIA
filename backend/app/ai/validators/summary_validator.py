@@ -1,5 +1,6 @@
 import json
 import re
+import urllib.parse
 from collections.abc import Mapping
 from typing import Any
 
@@ -9,6 +10,33 @@ from app.ai.rubric import (
     EXPECTED_QUESTION_CODES,
     FILTER_ORDER,
 )
+
+# Algunos modelos (sobre todo los gratuitos/más baratos de OpenRouter, que
+# rotan entre proveedores) a veces devuelven texto con secuencias
+# porcentual-codificadas literales en vez de los acentos reales — p. ej.
+# "Informaci%C3%B3n" en lugar de "Información" (%C3%B3 son los bytes UTF-8
+# de "ó", tal cual, sin decodificar). No es nada que este código produzca
+# — nunca se hace percent-encoding en ningún punto del backend — así que
+# se repara del lado de la validación en vez de intentar arreglar el
+# proveedor.
+_PERCENT_ENCODED_PATTERN = re.compile(r"%[0-9A-Fa-f]{2}")
+
+
+def _repair_percent_encoded_text(value: Any) -> Any:
+    """Recursively undo literal percent-encoding the model sometimes emits."""
+    if isinstance(value, str):
+        if not _PERCENT_ENCODED_PATTERN.search(value):
+            return value
+        try:
+            decoded = urllib.parse.unquote(value, encoding="utf-8", errors="strict")
+        except Exception:
+            return value
+        return decoded
+    if isinstance(value, list):
+        return [_repair_percent_encoded_text(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _repair_percent_encoded_text(item) for key, item in value.items()}
+    return value
 
 
 class SummaryValidationError(ValueError):
@@ -46,6 +74,7 @@ class SummaryValidator:
 
     def validate(self, analysis: str | Mapping[str, Any]) -> dict[str, Any]:
         payload = self._parse(analysis)
+        payload = _repair_percent_encoded_text(payload)
         self._normalize_non_evaluable_placeholders(payload)
         self._normalize_crm_summary(payload)
 
