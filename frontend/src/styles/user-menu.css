@@ -1,0 +1,107 @@
+/* Trigger tipo "más opciones" que reemplaza el avatar en pantallas
+   angostas — mismo menú de siempre, nomás con la pinta de la
+   referencia que mandó Meli. Oculto en escritorio. */
+.user-menu-kebab {
+  display: none;
+  font-size: 20px;
+  line-height: 1;
+  color: #64748b;
+}
+
+.user-menu-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-dropdown {
+  position: absolute;
+  top: 40px;
+  right: 0;
+  width: 240px;
+  background: white;
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
+  overflow: hidden;
+}
+
+.user-dropdown-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px;
+}
+
+.user-dropdown-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #e8f4f6;
+  color: #116477;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.user-dropdown-identity {
+  min-width: 0;
+}
+
+.user-dropdown-name {
+  display: block;
+  color: #111827;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-dropdown-role {
+  display: block;
+  margin-top: 2px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.user-dropdown-divider {
+  height: 1px;
+  background: #e2e8f0;
+}
+
+.user-dropdown button {
+  width: 100%;
+  padding: 14px 18px;
+  border: none;
+  background: white;
+  text-align: left;
+  cursor: pointer;
+}
+
+.user-dropdown button:hover {
+  background: #f8fafc;
+}
+
+.app-footer {
+  margin-top: auto;
+  padding: 20px;
+  text-align: center;
+  color: #64748b;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.login-badge {
+  display: inline-block;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: #07586b;
+  /* #fbbf24 sobre este fondo oscuro da ~4.8:1 (el ámbar original,
+     ~3.74:1, no alcanzaba AA para texto de 12px — ver auditoría UX). */
+  color: #fbbf24;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  margin-bottom: 20px;
+}

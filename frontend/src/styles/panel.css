@@ -1,0 +1,348 @@
+/* =========================================================
+   DASHBOARD / PANEL
+   ========================================================= */
+
+.dashboard {
+  width: 100%;
+  max-width: 1320px;
+  margin: 0 auto;
+}
+
+.dashboard-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 32px;
+  margin-bottom: 28px;
+}
+
+.dashboard-eyebrow {
+  display: inline-block;
+  margin-bottom: 8px;
+  color: #07586b;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.dashboard-header h1 {
+  margin: 0;
+  color: #172033;
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.dashboard-header p {
+  margin: 10px 0 0;
+  color: #64748b;
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+.dashboard-new-call {
+  flex-shrink: 0;
+}
+
+
+/* =========================================================
+   ESTADÍSTICAS
+   ========================================================= */
+
+.dashboard-stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.dashboard-stat-card {
+  min-height: 128px;
+  padding: 20px;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(203, 213, 225, 0.75);
+  border-radius: 18px;
+
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+
+  transition:
+    transform 0.22s ease,
+    box-shadow 0.22s ease,
+    border-color 0.22s ease;
+}
+
+
+.dashboard-stat-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 16px 32px rgba(15, 23, 42, 0.11);
+  border-color: rgba(7, 88, 107, 0.2);
+}
+
+
+.dashboard-stat-icon {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+
+  display: grid;
+  place-items: center;
+
+  border-radius: 14px;
+
+  background: rgba(7, 88, 107, 0.09);
+  color: #07586b;
+
+  transition:
+    transform 0.22s ease,
+    background 0.22s ease;
+}
+
+
+.dashboard-stat-card:hover .dashboard-stat-icon {
+  transform: scale(1.08) rotate(-3deg);
+  background: rgba(7, 88, 107, 0.14);
+}
+
+
+.dashboard-stat-card span {
+  display: block;
+  margin-bottom: 5px;
+
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+
+.dashboard-stat-card strong {
+  display: block;
+
+  color: #172033;
+  font-size: 27px;
+  line-height: 1;
+  font-weight: 800;
+}
+
+
+/* =========================================================
+   PARTE INFERIOR
+   ========================================================= */
+
+.dashboard-lower-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 0.75fr;
+  gap: 22px;
+}
+
+
+.dashboard-panel-card {
+  padding: 26px;
+
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(203, 213, 225, 0.75);
+  border-radius: 20px;
+
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+
+  transition:
+    transform 0.22s ease,
+    box-shadow 0.22s ease;
+}
+
+
+.dashboard-panel-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 15px 30px rgba(15, 23, 42, 0.09);
+}
+
+
+.dashboard-card-header h2 {
+  margin: 0;
+  color: #172033;
+  font-size: 21px;
+  font-weight: 800;
+}
+
+
+.dashboard-card-header p {
+  margin: 8px 0 0;
+  color: #64748b;
+  font-size: 14px;
+}
+
+
+/* =========================================================
+   RESUMEN
+   ========================================================= */
+
+.dashboard-summary-list {
+  margin-top: 22px;
+}
+
+
+.dashboard-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  padding: 14px 0;
+
+  border-bottom: 1px solid rgba(203, 213, 225, 0.55);
+}
+
+
+.dashboard-summary-row:last-child {
+  border-bottom: none;
+}
+
+
+.dashboard-summary-row span {
+  color: #64748b;
+  font-size: 14px;
+}
+
+
+.dashboard-summary-row strong {
+  color: #172033;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+
+/* =========================================================
+   ACCIONES
+   ========================================================= */
+
+.dashboard-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 22px;
+}
+
+
+.dashboard-action {
+  width: 100%;
+  padding: 15px;
+
+  display: flex;
+  align-items: center;
+  gap: 14px;
+
+  text-align: left;
+
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+
+  cursor: pointer;
+
+  transition:
+    transform 0.2s ease,
+    background 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+
+.dashboard-action:hover {
+  transform: translateX(4px);
+  background: #ffffff;
+  border-color: rgba(7, 88, 107, 0.22);
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.07);
+}
+
+
+.dashboard-action-icon {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+
+  display: grid;
+  place-items: center;
+
+  border-radius: 12px;
+
+  background: rgba(245, 158, 11, 0.13);
+  color: #d97706;
+
+  transition: transform 0.2s ease;
+}
+
+
+.dashboard-action:hover .dashboard-action-icon {
+  transform: translateX(2px) scale(1.05);
+}
+
+
+.dashboard-action strong {
+  display: block;
+  margin-bottom: 3px;
+
+  color: #172033;
+  font-size: 14px;
+}
+
+
+.dashboard-action small {
+  display: block;
+
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+
+/* =========================================================
+   ESTADOS
+   ========================================================= */
+
+.dashboard-state {
+  padding: 40px;
+  text-align: center;
+
+  background: rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(203, 213, 225, 0.7);
+  border-radius: 18px;
+
+  color: #64748b;
+}
+
+.dashboard-error {
+  color: #b91c1c;
+}
+
+
+/* =========================================================
+   RESPONSIVE
+   ========================================================= */
+
+@media (max-width: 1100px) {
+  .dashboard-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .dashboard-lower-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+@media (max-width: 700px) {
+  .dashboard-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .dashboard-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard-header h1 {
+    font-size: 28px;
+  }
+}
