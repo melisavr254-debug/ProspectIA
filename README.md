@@ -103,6 +103,7 @@ Copia `.env.example` a `.env` (en la raíz, para Docker; o dentro de `backend/`,
 | `JWT_SECRET_KEY`, `JWT_ALGORITHM`, `JWT_EXPIRE_MINUTES` | Firma y expiración de los tokens de sesión. `JWT_SECRET_KEY` debe ser aleatorio (`openssl rand -hex 32`), no una frase memorable. |
 | `CORS_ORIGINS` | Orígenes permitidos para llamar a la API desde el navegador. |
 | `AUDIO_STORAGE_PATH`, `TRANSCRIPTION_STORAGE_PATH`, `SUMMARY_STORAGE_PATH` | Rutas de almacenamiento local de audios, transcripciones y resúmenes. |
+| `BACKGROUND_PROCESSING_WORKERS` | Hilos dedicados a transcribir + analizar audio subido (por defecto 2), separados del pool que atiende el resto de la API — así una ráfaga de subidas no deja sin hilos libres a los listados, el polling o el panel de admin. Subir este número no paraleliza Whisper en sí (ver `whisper_service.py`), solo cuántas subidas pueden esperar en cola sin competir por el pool compartido. |
 
 ### Ajuste fino de OpenRouter
 
@@ -126,7 +127,8 @@ La API limita las solicitudes por IP y, cuando existe, por token de acceso. Al s
 | --- | ---: | --- |
 | `RATE_LIMIT_DEFAULT_REQUESTS` / `RATE_LIMIT_DEFAULT_WINDOW_SECONDS` | 120 / 60 | Endpoints de API generales |
 | `RATE_LIMIT_AUTH_REQUESTS` / `RATE_LIMIT_AUTH_WINDOW_SECONDS` | 5 / 60 | Inicio de sesión |
-| `RATE_LIMIT_AUDIO_REQUESTS` / `RATE_LIMIT_AUDIO_WINDOW_SECONDS` | 5 / 600 | Carga de audio |
+| `RATE_LIMIT_AUDIO_REQUESTS` / `RATE_LIMIT_AUDIO_WINDOW_SECONDS` | 20 / 600 | Carga de audio y reintento de transcripción |
+| `RATE_LIMIT_ANALYSIS_REQUESTS` / `RATE_LIMIT_ANALYSIS_WINDOW_SECONDS` | 3 / 600 | Reintento de análisis con IA |
 | `RATE_LIMIT_PUBLIC_REQUESTS` / `RATE_LIMIT_PUBLIC_WINDOW_SECONDS` | 30 / 60 | Raíz, estado y documentación |
 | `RATE_LIMIT_MAX_BUCKETS` | 20000 | Máximo de identidades conservadas en memoria |
 
@@ -145,6 +147,7 @@ Si la API se publica detrás de un proxy inverso adicional (fuera del nginx incl
 - Docker y Docker Compose instalados.
 - **Al menos 2 GB de RAM libres.** La transcripción (faster-whisper, modelo `small` por defecto) necesita más memoria de la que dan los planes gratuitos típicos (p. ej. 512 MB) — con poca RAM el proceso muere a medias de transcribir y la llamada queda marcada como fallida. Si el servidor es más limitado, baja `WHISPER_MODEL_NAME` a `tiny` o `base` (ver tabla de variables) a cambio de algo menos de precisión.
 - Puerto `80` libre, o define `HTTP_PORT` en el `.env` con uno distinto si ya está ocupado.
+- **HTTPS real delante de la app, antes de usarla con datos reales.** `docker-compose.yml` solo sirve HTTP plano en el puerto 80 — sin algo que termine TLS delante (Cloudflare, otro proxy, o nginx mismo con un certificado), el token de sesión, las contraseñas del login y las transcripciones de llamadas de venta viajarían sin cifrar. Si se usa Cloudflare, el modo debe ser "Full" o "Full (strict)", no "Flexible" (ese deja el tramo final, proxy→servidor, en HTTP). El `Strict-Transport-Security` que manda nginx no tiene efecto hasta que haya HTTPS real — no rompe nada mientras tanto, solo no hace nada todavía.
 
 ### Pasos
 
@@ -185,6 +188,7 @@ Si alguno no llega a `healthy`, revisa sus logs (`docker compose logs backend`, 
 - [ ] Dominio propio + HTTPS. Esta configuración actual sirve la app por HTTP en el puerto 80; para producción real hace falta un certificado (Let's Encrypt vía Certbot, o un proxy como Caddy/Traefik delante de nginx) y apuntar el dominio al servidor.
 - [ ] Backups periódicos del volumen de PostgreSQL (`postgres_data`) y de `storage/` (audios, transcripciones, resúmenes).
 - [ ] Revisar `CORS_ORIGINS` solo si algo además del propio frontend llamará a la API desde el navegador.
+- [ ] Correr `pip-audit` (dentro de `backend/`) y `npm audit` (dentro de `frontend/`) de vez en cuando — las versiones aquí están fijadas a propósito (ver comentarios en `requirements.txt`), así que no se actualizan solas cuando aparece un CVE nuevo en una versión ya fijada.
 
 ## Estado actual
 
