@@ -75,6 +75,17 @@ ADMIN_USERNAME = os.getenv("ADMIN_USERNAME")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD")
 
 JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY")
+if not JWT_SECRET_KEY or len(JWT_SECRET_KEY) < 32:
+    # jose firma y verifica tokens HS256 con cualquier string, incluyendo
+    # "" — sin esto, un JWT_SECRET_KEY vacío u olvidado en el .env de
+    # producción (p. ej. copiado de .env.example sin llenar) deja a
+    # cualquiera fabricar su propio token de administrador sin contraseña,
+    # y la app arranca y funciona normal, sin ninguna señal de que algo
+    # está mal. Generar uno nuevo: openssl rand -hex 32
+    raise RuntimeError(
+        "JWT_SECRET_KEY no está configurado o es demasiado corto "
+        "(mínimo 32 caracteres). Genera uno con: openssl rand -hex 32"
+    )
 
 JWT_ALGORITHM = os.getenv(
     "JWT_ALGORITHM",
@@ -107,9 +118,24 @@ RATE_LIMIT_AUTH_WINDOW_SECONDS = _positive_int_from_env(
     "RATE_LIMIT_AUTH_WINDOW_SECONDS",
     60,
 )
-RATE_LIMIT_AUDIO_REQUESTS = _positive_int_from_env("RATE_LIMIT_AUDIO_REQUESTS", 5)
+# 20/10min en vez de 5/10min: antes el límite se compartía entre toda la
+# empresa (una IP de nginx para todos); ahora que rate_limit.py agrupa por
+# token de sesión cuando hay uno, cada persona tiene su propia cuenta, así
+# que el número por persona puede ser más generoso — el verdadero freno
+# contra abuso sigue siendo el límite de 25MB por archivo más requerir
+# sesión iniciada.
+RATE_LIMIT_AUDIO_REQUESTS = _positive_int_from_env("RATE_LIMIT_AUDIO_REQUESTS", 20)
 RATE_LIMIT_AUDIO_WINDOW_SECONDS = _positive_int_from_env(
     "RATE_LIMIT_AUDIO_WINDOW_SECONDS",
+    600,
+)
+# El reintento de análisis hace hasta 3 llamadas a OpenRouter por
+# petición — un límite mucho más estricto que el resto, para que no se
+# pueda disparar en ráfaga y gastar crédito o saturar los hilos
+# compartidos del servidor.
+RATE_LIMIT_ANALYSIS_REQUESTS = _positive_int_from_env("RATE_LIMIT_ANALYSIS_REQUESTS", 3)
+RATE_LIMIT_ANALYSIS_WINDOW_SECONDS = _positive_int_from_env(
+    "RATE_LIMIT_ANALYSIS_WINDOW_SECONDS",
     600,
 )
 RATE_LIMIT_PUBLIC_REQUESTS = _positive_int_from_env("RATE_LIMIT_PUBLIC_REQUESTS", 30)
@@ -118,6 +144,11 @@ RATE_LIMIT_PUBLIC_WINDOW_SECONDS = _positive_int_from_env(
     60,
 )
 RATE_LIMIT_MAX_BUCKETS = _positive_int_from_env("RATE_LIMIT_MAX_BUCKETS", 20000)
+# Acepta tanto una IP suelta como un rango CIDR (ver
+# docker-compose.yml:networks.default.ipam) — el proxy real es el único
+# contenedor de nginx del compose, pero su IP de contenedor no está
+# garantizada estable entre reconstrucciones, así que se confía en todo
+# el subnet en vez de una IP exacta.
 TRUSTED_PROXY_IPS = frozenset(
     ip.strip()
     for ip in os.getenv("TRUSTED_PROXY_IPS", "").split(",")

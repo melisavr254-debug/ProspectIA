@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import math
 from collections import deque
@@ -15,6 +16,8 @@ from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.config import (
+    RATE_LIMIT_ANALYSIS_REQUESTS,
+    RATE_LIMIT_ANALYSIS_WINDOW_SECONDS,
     RATE_LIMIT_AUDIO_REQUESTS,
     RATE_LIMIT_AUDIO_WINDOW_SECONDS,
     RATE_LIMIT_AUTH_REQUESTS,
@@ -35,14 +38,32 @@ class RateLimitRule:
     window_seconds: int
 
 
+def _parse_trusted_proxies(raw: frozenset[str]) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]:
+    """Accept both a bare IP and a CIDR range (e.g. the whole Compose subnet).
+
+    A single container's IP on the default bridge network isn't guaranteed
+    stable across rebuilds, so trusting one exact address is fragile —
+    this lets TRUSTED_PROXY_IPS name the subnet instead (see
+    docker-compose.yml's `networks.default.ipam`).
+    """
+    networks = []
+    for entry in raw:
+        try:
+            networks.append(ipaddress.ip_network(entry, strict=False))
+        except ValueError:
+            continue
+    return tuple(networks)
+
+
 @dataclass(frozen=True)
 class RateLimitSettings:
     default: RateLimitRule
     authentication: RateLimitRule
     audio_upload: RateLimitRule
+    analysis: RateLimitRule
     public: RateLimitRule
     max_buckets: int
-    trusted_proxy_ips: frozenset[str]
+    trusted_proxy_networks: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]
 
 
 DEFAULT_RATE_LIMIT_SETTINGS = RateLimitSettings(
@@ -61,13 +82,18 @@ DEFAULT_RATE_LIMIT_SETTINGS = RateLimitSettings(
         requests=RATE_LIMIT_AUDIO_REQUESTS,
         window_seconds=RATE_LIMIT_AUDIO_WINDOW_SECONDS,
     ),
+    analysis=RateLimitRule(
+        name="analysis",
+        requests=RATE_LIMIT_ANALYSIS_REQUESTS,
+        window_seconds=RATE_LIMIT_ANALYSIS_WINDOW_SECONDS,
+    ),
     public=RateLimitRule(
         name="public",
         requests=RATE_LIMIT_PUBLIC_REQUESTS,
         window_seconds=RATE_LIMIT_PUBLIC_WINDOW_SECONDS,
     ),
     max_buckets=RATE_LIMIT_MAX_BUCKETS,
-    trusted_proxy_ips=TRUSTED_PROXY_IPS,
+    trusted_proxy_networks=_parse_trusted_proxies(TRUSTED_PROXY_IPS),
 )
 
 
@@ -157,6 +183,7 @@ class RateLimitMiddleware:
                 settings.default.window_seconds,
                 settings.authentication.window_seconds,
                 settings.audio_upload.window_seconds,
+                settings.analysis.window_seconds,
                 settings.public.window_seconds,
             ),
         )
@@ -168,7 +195,16 @@ class RateLimitMiddleware:
 
         headers = Headers(scope=scope)
         rule = self._select_rule(scope["path"], scope["method"])
-        keys = self._identity_keys(scope, headers, rule)
+
+        # Solo el login necesita ver el cuerpo (para la llave por usuario,
+        # ver _identity_keys) — todo lo demás pasa `receive` tal cual sin
+        # tocarlo, para no pagar el costo de bufferear el cuerpo completo
+        # en cada subida de audio.
+        body = b""
+        if rule is self.settings.authentication:
+            body, receive = await self._buffer_body(receive)
+
+        keys = self._identity_keys(scope, headers, rule, body)
         allowed, remaining, retry_after = self.limiter.check_and_record(keys, rule)
 
         if not allowed:
@@ -189,36 +225,115 @@ class RateLimitMiddleware:
 
         await self.app(scope, receive, send_with_rate_limit_headers)
 
+    @staticmethod
+    async def _buffer_body(receive: Receive) -> tuple[bytes, Receive]:
+        """Consume the request body once, then hand back a receive() that replays it.
+
+        ASGI only lets the body be read once from the original channel — a
+        middleware that wants to peek at it (here, the login username) has
+        to buffer it and give the app underneath a fresh callable that
+        replays the same bytes, or the real handler would see an empty body.
+        """
+        chunks = []
+        more_body = True
+        while more_body:
+            message = await receive()
+            chunks.append(message.get("body", b""))
+            more_body = message.get("more_body", False)
+        body = b"".join(chunks)
+
+        async def replay_receive() -> Message:
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        return body, replay_receive
+
     def _select_rule(self, path: str, method: str) -> RateLimitRule:
         if path == "/api/auth/login":
             return self.settings.authentication
         if method == "POST" and path.startswith("/api/calls/") and path.endswith("/audio"):
             return self.settings.audio_upload
+        if method == "POST" and path.startswith("/api/calls/") and path.endswith("/analysis"):
+            return self.settings.analysis
         if path in {"/", "/health", "/db-check"} or path.startswith(("/docs", "/openapi.json", "/redoc")):
             return self.settings.public
         return self.settings.default
 
-    def _identity_keys(self, scope: Scope, headers: Headers, rule: RateLimitRule) -> tuple[str, ...]:
-        client_ip = self._client_ip(scope, headers)
-        keys = [f"{rule.name}:ip:{client_ip}"]
-
+    def _identity_keys(
+        self,
+        scope: Scope,
+        headers: Headers,
+        rule: RateLimitRule,
+        body: bytes = b"",
+    ) -> tuple[str, ...]:
         authorization = headers.get("authorization", "")
+        token_key = None
         if authorization.lower().startswith("bearer "):
             token = authorization[7:].strip()
             if token:
                 token_digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
-                keys.append(f"{rule.name}:token:{token_digest}")
+                token_key = f"{rule.name}:token:{token_digest}"
+
+        username_key = None
+        if rule is self.settings.authentication and body:
+            try:
+                payload = json.loads(body)
+                username = str(payload.get("username", "")).strip().lower()
+            except (json.JSONDecodeError, AttributeError, TypeError):
+                username = ""
+            if username:
+                username_key = f"{rule.name}:user:{username}"
+
+        if token_key:
+            # Un token de sesión ya identifica a una sola persona, así que
+            # el límite es por usuario, no por IP — varios setters en la
+            # misma oficina comparten la misma IP pública, y sumarla aquí
+            # los bloquearía entre ellos aunque cada quien tenga su propio
+            # límite individual perfectamente sano. (Antes de esto, el
+            # límite de 120/min se compartía entre toda la empresa.)
+            keys = [token_key]
+            if username_key:
+                keys.append(username_key)
+            return tuple(keys)
+
+        client_ip = self._client_ip(scope, headers)
+        keys = [f"{rule.name}:ip:{client_ip}"]
+        if username_key:
+            keys.append(username_key)
         return tuple(keys)
 
     def _client_ip(self, scope: Scope, headers: Headers) -> str:
         client = scope.get("client")
-        direct_ip = client[0] if client else "unknown"
-        if direct_ip not in self.settings.trusted_proxy_ips:
-            return direct_ip
+        direct_ip_raw = client[0] if client else "unknown"
+        direct_ip = self._parse_ip(direct_ip_raw)
+        if direct_ip is None or not self._is_trusted_proxy(direct_ip):
+            return direct_ip_raw
 
+        # El cliente controla el valor que él mismo manda en este
+        # encabezado; solo es confiable la parte que un proxy de confianza
+        # agregó. Se lee de derecha a izquierda (el salto más cercano a
+        # nosotros) y se para en la primera IP que no sea, a su vez, un
+        # proxy de confianza conocido — así alguien no puede simplemente
+        # anteponer una IP falsa al encabezado para conseguir una cubeta
+        # nueva en cada petición.
         forwarded_for = headers.get("x-forwarded-for", "")
-        forwarded_ip = forwarded_for.split(",", 1)[0].strip()
-        return forwarded_ip or direct_ip
+        hops = [hop.strip() for hop in forwarded_for.split(",") if hop.strip()]
+        for hop in reversed(hops):
+            hop_ip = self._parse_ip(hop)
+            if hop_ip is not None and not self._is_trusted_proxy(hop_ip):
+                return hop
+        return direct_ip_raw
+
+    @staticmethod
+    def _parse_ip(value: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+        try:
+            return ipaddress.ip_address(value)
+        except ValueError:
+            return None
+
+    def _is_trusted_proxy(
+        self, ip: ipaddress.IPv4Address | ipaddress.IPv6Address
+    ) -> bool:
+        return any(ip in network for network in self.settings.trusted_proxy_networks)
 
     @staticmethod
     async def _send_rate_limit_response(
