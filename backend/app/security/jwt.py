@@ -23,9 +23,9 @@ def get_current_user(
 
         username = payload.get("sub")
         user_id = payload.get("user_id")
-        role = payload.get("role")
+        token_version = payload.get("tv")
 
-        if not username or user_id is None or not role:
+        if not username or user_id is None or token_version is None:
             raise HTTPException(
                 status_code=401,
                 detail="Token inválido",
@@ -39,13 +39,28 @@ def get_current_user(
 
     # The token itself stays valid until it expires (up to 7 days with
     # "remember me"), so a signature check alone can't reflect an admin
-    # deactivating the account after the token was issued. Re-checking
-    # is_active here closes that gap at the cost of one indexed lookup
-    # per request.
-    if not user_repository.is_active(user_id):
+    # deactivating the account, resetting its password, or changing its
+    # role after the token was issued. Re-reading is_active/role/
+    # token_version here (one indexed lookup per request) closes that gap
+    # — role comes from here, not from the token's own claim, and a
+    # token_version mismatch means the session was revoked since this
+    # token was issued (password changed, account deactivated/reactivated).
+    auth_state = user_repository.get_auth_state(user_id)
+    if not auth_state:
+        raise HTTPException(status_code=401, detail="Token inválido")
+
+    is_active, role, current_token_version = auth_state
+
+    if not is_active:
         raise HTTPException(
             status_code=401,
             detail="Usuario inactivo",
+        )
+
+    if token_version != current_token_version:
+        raise HTTPException(
+            status_code=401,
+            detail="Sesión expirada, inicia sesión de nuevo",
         )
 
     return {
