@@ -282,12 +282,15 @@ const roleLabel = role === "admin" ? "Administrador" : "Setter";
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [isRetryingAnalysis, setIsRetryingAnalysis] = useState(false);
   const isRetryingAnalysisRef = useRef(false);
+  const [isRetryingTranscription, setIsRetryingTranscription] = useState(false);
+  const isRetryingTranscriptionRef = useRef(false);
   const isLoadingCallId = Boolean(callId) && !callLoadError && !(
     String(currentCall?.id) === String(callId) &&
     (analysisResult?.summary || isPollingAnalysis || analysisTimedOut)
   );
 
 const userMenuRef = useRef(null);
+const quickFormModalRef = useRef(null);
 const selectingCallRef = useRef(false);
 const copyInProgressRef = useRef(false);
 const downloadInProgressRef = useRef(false);
@@ -358,6 +361,10 @@ useEffect(() => {
   // el detalle y el audio.
   if (analysisResult?.summary && !isHistoryView) {
     analysisResultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    // Mueve el foco además del scroll — sin esto, alguien navegando con
+    // teclado o lector de pantalla nunca es llevado al resultado, solo
+    // quien usa mouse/táctil nota el scroll.
+    analysisResultRef.current?.focus();
   }
 }, [analysisResult, isHistoryView]);
 
@@ -506,6 +513,47 @@ const handleNewCall = () => {
     } finally {
       setIsRetryingAnalysis(false);
       isRetryingAnalysisRef.current = false;
+    }
+  };
+
+  const handleRetryTranscription = async () => {
+    if (!currentCall?.id || isRetryingTranscriptionRef.current) {
+      return;
+    }
+
+    isRetryingTranscriptionRef.current = true;
+    setIsRetryingTranscription(true);
+    dispatch({ type: "copyStatus", value: "Reintentando la transcripción…" });
+
+    try {
+      const response = await apiFetch(
+        `${API_URL}/api/calls/${currentCall.id}/transcription/retry`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${getToken()}`,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        throw new Error("No se pudo reintentar la transcripción.");
+      }
+
+      dispatch({ type: "copyStatus", value: "" });
+      dispatch({ type: "analysisTimedOut", value: false });
+      dispatch({ type: "lastKnownCallStatus", value: null });
+      dispatch({ type: "isPollingAnalysis", value: true });
+      pollGenerationRef.current += 1;
+      void pollCallStatus(currentCall.id, pollGenerationRef.current);
+    } catch (error) {
+      dispatch({
+        type: "copyStatus",
+        value: error?.message || "No se pudo reintentar la transcripción.",
+      });
+    } finally {
+      setIsRetryingTranscription(false);
+      isRetryingTranscriptionRef.current = false;
     }
   };
 
@@ -689,6 +737,37 @@ useEffect(() => {
 
   const handleProcessingStarted = () => {
     dispatch({ type: "processingStarted" });
+  };
+
+  // Cierra el modal con Escape (igual que "No contestó — omitir") y
+  // mantiene el foco dentro del modal mientras está abierto — sin esto,
+  // Tab podía salir hacia el resto de la página detrás de él.
+  const handleQuickFormModalKeyDown = (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      dispatch({ type: "showRecordingEndModal", value: false });
+      return;
+    }
+    if (event.key !== "Tab" || !quickFormModalRef.current) {
+      return;
+    }
+
+    const focusable = quickFormModalRef.current.querySelectorAll(
+      'button, input, textarea, select, a[href], [tabindex]:not([tabindex="-1"])',
+    );
+    if (focusable.length === 0) {
+      return;
+    }
+
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
   };
 
   const handleRetryPolling = () => {
@@ -962,6 +1041,11 @@ useEffect(() => {
                       streamUrl={`/api/calls/${currentCall.id}/audio/stream`}
                       downloadUrl={`/api/calls/${currentCall.id}/audio/download`}
                       filename={currentCall.audio_filename}
+                      transcriptionDownloadUrl={
+                        currentCall.transcription
+                          ? `/api/calls/${currentCall.id}/transcription/download`
+                          : null
+                      }
                     />
                   </section>
                   )
@@ -978,7 +1062,14 @@ useEffect(() => {
                 )}
 
                 {!isHistoryView && currentCall && showRecordingEndModal && (
-                  <div className="modal-overlay" role="dialog" aria-modal="true">
+                  <div
+                    className="modal-overlay"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="quick-form-heading"
+                    ref={quickFormModalRef}
+                    onKeyDown={handleQuickFormModalKeyDown}
+                  >
                     <div className="modal-box modal-box-compact content-card">
                       <CallQuickForm
                         call={currentCall}
@@ -993,7 +1084,7 @@ useEffect(() => {
 
                 {!analysisResult?.summary && isPollingAnalysis && (
                   <section className="content-card recording-card">
-                    <div className="processing-state">
+                    <div className="processing-state" role="status" aria-live="polite">
                       <span className="processing-spinner" aria-hidden="true" />
                       <p className="processing-title">Transcribiendo y analizando con IA…</p>
                       <p className="processing-subtitle">
@@ -1005,7 +1096,7 @@ useEffect(() => {
 
                 {!analysisResult?.summary && analysisTimedOut && (
                   <section className="content-card recording-card">
-                    <div className="processing-state">
+                    <div className="processing-state" role="status" aria-live="polite">
                       <p className="processing-title">Esto está tardando más de lo normal</p>
                       {lastKnownCallStatus === "transcribed" ? (
                         <>
@@ -1037,7 +1128,12 @@ useEffect(() => {
                 )}
 
                 {analysisResult?.summary && (
-                  <section className="content-card analysis-result" ref={analysisResultRef}>
+                  <section
+                    className="content-card analysis-result"
+                    ref={analysisResultRef}
+                    tabIndex={-1}
+                    aria-label="Resultado IA"
+                  >
                     <div className="card-title-row">
                       <div>
                         <h2>Resultado IA</h2>
@@ -1083,7 +1179,7 @@ useEffect(() => {
                     </div>
 
                     {copyStatus && (
-                      <p className="copy-feedback">{copyStatus}</p>
+                      <p className="copy-feedback" role="status" aria-live="polite">{copyStatus}</p>
                     )}
 
                     {analysisResult.summary.status === "analysis_failed" ||
@@ -1103,6 +1199,16 @@ useEffect(() => {
                             disabled={isRetryingAnalysis}
                           >
                             {isRetryingAnalysis ? "Reintentando…" : "Reintentar análisis"}
+                          </button>
+                        )}
+                        {analysisResult.summary.status === "transcription_failed" && (
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            onClick={handleRetryTranscription}
+                            disabled={isRetryingTranscription}
+                          >
+                            {isRetryingTranscription ? "Reintentando…" : "Reintentar transcripción"}
                           </button>
                         )}
                       </div>

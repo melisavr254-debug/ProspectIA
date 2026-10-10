@@ -596,7 +596,15 @@ export default function AudioRecorder({
         />
       )}
 
-      {message && <div className={`alert alert-${messageType}`}>{message}</div>}
+      {message && (
+        <div
+          className={`alert alert-${messageType}`}
+          role={messageType === "danger" ? "alert" : "status"}
+          aria-live="polite"
+        >
+          {message}
+        </div>
+      )}
     </section>
   );
 }

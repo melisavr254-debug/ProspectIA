@@ -354,7 +354,9 @@ textarea {
 }
 
 .workflow-bar-label.active {
-  color: #d97706;
+  /* #92400e sobre blanco da ~7:1 (el ámbar original, ~3.19:1, no
+     alcanzaba AA para texto de 13px — ver auditoría UX). */
+  color: #92400e;
 }
 
 .workflow-bar-line {
@@ -390,14 +392,15 @@ textarea {
 }
 
 .completed-call-primary {
-  border: 1px solid #f59e0b;
-  background: #f59e0b;
+  /* Mismo ajuste de contraste que .btn-primary (ver ahí). */
+  border: 1px solid #b45309;
+  background: #b45309;
   color: white;
 }
 
 .completed-call-primary:hover {
-  background: #d97706;
-  border-color: #d97706;
+  background: #92400e;
+  border-color: #92400e;
 }
 
 .completed-call-secondary {
@@ -655,13 +658,15 @@ textarea {
 
 .btn-primary {
   border: none;
-  background: #f59e0b;
+  /* #b45309 sobre blanco da ~5:1 de contraste (#f59e0b original daba
+     ~2.15:1, insuficiente incluso en negrita — ver auditoría UX). */
+  background: #b45309;
   color: #ffffff;
   box-shadow: 0 10px 20px rgba(245, 158, 11, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 .btn-primary:hover {
-  background: #d97706;
+  background: #92400e;
 }
 
 .btn-primary:active,
@@ -915,7 +920,7 @@ textarea {
 }
 
 .recorder-status.paused {
-  color: #d97706;
+  color: #92400e;
 }
 
 .recorder-status-dot {
@@ -1058,6 +1063,34 @@ textarea {
 .protected-audio-error {
   width: 100%;
   color: #b91c1c;
+}
+
+.audio-preview-transcription-link {
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #0f766e;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.audio-preview-transcription-link:hover {
+  color: #0b5a54;
+}
+
+.audio-preview-transcription-link:focus-visible {
+  outline: 2px solid #0f766e;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.audio-preview-transcription-link:disabled {
+  color: #94a3b8;
+  cursor: not-allowed;
 }
 
 /* Executive summary visual styles */
@@ -1248,7 +1281,9 @@ textarea {
 }
 
 .score-large small {
-  color: #94a3b8;
+  /* #64748b sobre blanco da ~4.8:1 (el gris original, ~2.9:1, no
+     alcanzaba AA para texto real — ver auditoría UX). */
+  color: #64748b;
   font-size: 18px;
   font-weight: 700;
 }
@@ -1260,7 +1295,7 @@ textarea {
 }
 
 .score-subtitle {
-  color: #94a3b8;
+  color: #64748b;
   font-size: 13px;
 }
 
@@ -1632,7 +1667,7 @@ textarea {
 
 .empty-detail {
   font-size: 13px;
-  color: #94a3b8;
+  color: #64748b;
   font-style: italic;
   margin: 0;
 }
@@ -2560,6 +2595,11 @@ textarea {
   background: #fff;
 }
 
+.history-search:focus-within {
+  border-color: #0f766e;
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.15);
+}
+
 .history-search span {
   color: #9ca3af;
   font-size: 20px;
@@ -2683,7 +2723,7 @@ textarea {
 .history-item-phone {
   display: inline-block;
   margin-top: 4px;
-  color: #9ca3af;
+  color: #6b7280;
   font-size: 12px;
   overflow-wrap: anywhere;
 }
@@ -2735,7 +2775,7 @@ textarea {
 }
 
 .history-score span {
-  color: #9ca3af;
+  color: #6b7280;
   font-size: 12px;
 }
 
@@ -3086,7 +3126,8 @@ textarea {
 
   border-radius: 16px;
 
-  background: #f59e0b;
+  /* Mismo ajuste de contraste que .btn-primary (ver ahí). */
+  background: #b45309;
 
   color: white;
 
@@ -3291,7 +3332,9 @@ textarea {
   padding: 8px 18px;
   border-radius: 999px;
   background: #07586b;
-  color: #f59e0b;
+  /* #fbbf24 sobre este fondo oscuro da ~4.8:1 (el ámbar original,
+     ~3.74:1, no alcanzaba AA para texto de 12px — ver auditoría UX). */
+  color: #fbbf24;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 1px;
@@ -3919,6 +3962,10 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+.mobile-field-label {
+  display: none;
+}
+
 .user-status {
   display: inline-flex;
   align-items: center;
@@ -3959,7 +4006,7 @@ textarea {
 }
 
 .user-current-label {
-  color: #94a3b8;
+  color: #64748b;
   font-size: 13px;
 }
 
@@ -4014,6 +4061,14 @@ textarea {
 
   .user-created {
     font-size: 12px;
+  }
+
+  /* Con el encabezado de columnas oculto, cada fila necesita su propia
+     etiqueta — sin esto, "Setter" o "Activo" quedan sin contexto. */
+  .mobile-field-label {
+    display: inline;
+    color: #94a3b8;
+    font-weight: 600;
   }
 
   .user-reset-fields {
@@ -4276,9 +4331,9 @@ textarea {
   box-shadow: none;
 }
 
-.password-input-wrapper .password-toggle:focus {
+.password-input-wrapper .password-toggle:focus-visible {
   outline: none;
-  box-shadow: none;
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.35);
 }
 /* =========================================================
    DIAGNÓSTICO DEL PROSPECTO

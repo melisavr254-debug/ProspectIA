@@ -144,7 +144,7 @@ export default function CallQuickForm({ call, onSaved, onSkip }) {
       </div>
 
       <label className="quick-form-question">
-        {step.question}
+        <span id="quick-form-heading">{step.question}</span>
         {step.type === "textarea" ? (
           <textarea
             key={step.key}
@@ -172,7 +172,7 @@ export default function CallQuickForm({ call, onSaved, onSkip }) {
         )}
       </label>
 
-      {error && <p className="quick-form-error">{error}</p>}
+      {error && <p className="quick-form-error" role="alert" aria-live="polite">{error}</p>}
 
       <div className="quick-form-actions">
         {stepIndex > 0 && (

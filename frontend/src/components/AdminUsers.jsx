@@ -290,7 +290,7 @@ export default function AdminUsers({ onBack }) {
       </div>
 
       {error && (
-        <div className="settings-error">
+        <div className="settings-error" role="alert" aria-live="polite">
           {error}
         </div>
       )}
@@ -481,6 +481,7 @@ export default function AdminUsers({ onBack }) {
             </div>
 
             <span className="user-role">
+              <span className="mobile-field-label">Rol: </span>
               {roleLabels[user.role] || user.role}
             </span>
 
@@ -490,10 +491,12 @@ export default function AdminUsers({ onBack }) {
               }`}
             >
               <span className="user-status-dot" />
+              <span className="mobile-field-label">Estado: </span>
               {user.is_active ? "Activo" : "Inactivo"}
             </span>
 
             <span className="user-created">
+              <span className="mobile-field-label">Alta: </span>
               {formatCreationDate(user.created_at)}
             </span>
 

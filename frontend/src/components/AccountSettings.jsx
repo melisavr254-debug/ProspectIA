@@ -136,7 +136,11 @@ export default function AccountSettings({ onManageUsers }) {
       </div>
 
       {message && (
-        <div className={`settings-${messageType}`}>
+        <div
+          className={`settings-${messageType}`}
+          role={messageType === "danger" ? "alert" : "status"}
+          aria-live="polite"
+        >
           {message}
         </div>
       )}

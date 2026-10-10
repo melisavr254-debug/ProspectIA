@@ -9,12 +9,18 @@ export default function AudioPreview({
   streamUrl,
   downloadUrl,
   filename,
+  transcriptionDownloadUrl = null,
   title = "Audio Grabado",
 }) {
   const { download, downloading, error: downloadError } = useProtectedDownload(
     downloadUrl,
     filename
   );
+  const {
+    download: downloadTranscription,
+    downloading: downloadingTranscription,
+    error: transcriptionError,
+  } = useProtectedDownload(transcriptionDownloadUrl, "transcripcion.txt");
 
   return (
     <section className="preview-card">
@@ -41,9 +47,26 @@ export default function AudioPreview({
 
       <ProtectedAudioPlayer streamUrl={streamUrl} />
 
+      {transcriptionDownloadUrl && (
+        <button
+          type="button"
+          className="audio-preview-transcription-link"
+          onClick={downloadTranscription}
+          disabled={downloadingTranscription}
+        >
+          {downloadingTranscription ? "Descargando transcripción…" : "Ver transcripción"}
+        </button>
+      )}
+
       {downloadError && (
         <p className="protected-audio-error" role="alert">
           {downloadError}
+        </p>
+      )}
+
+      {transcriptionError && (
+        <p className="protected-audio-error" role="alert">
+          {transcriptionError}
         </p>
       )}
     </section>

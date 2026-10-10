@@ -51,7 +51,11 @@ function Login({ onLogin }) {
           onSubmit={handleSubmit}
           className="login-form"
         >
+          <label htmlFor="login-username" className="sr-only">
+            Usuario
+          </label>
           <input
+            id="login-username"
             type="text"
             placeholder="Usuario"
             value={username}
@@ -64,7 +68,11 @@ function Login({ onLogin }) {
           />
 
           <div className="password-input-wrapper">
+            <label htmlFor="login-password" className="sr-only">
+              Contraseña
+            </label>
             <input
+              id="login-password"
               type={showPassword ? "text" : "password"}
               placeholder="Contraseña"
               value={password}
@@ -132,7 +140,7 @@ function Login({ onLogin }) {
           </button>
 
           {error && (
-            <div className="login-error">
+            <div className="login-error" role="alert">
               {error}
             </div>
           )}
