@@ -71,6 +71,17 @@ WHISPER_COMPUTE_TYPE = os.getenv("WHISPER_COMPUTE_TYPE", "int8")
 WHISPER_LANGUAGE = os.getenv("WHISPER_LANGUAGE", "es")
 WHISPER_BEAM_SIZE = _int_env("WHISPER_BEAM_SIZE", "5")
 
+# Hilos dedicados para transcribir + analizar una llamada subida, separados
+# del threadpool compartido que FastAPI usa para servir el resto de la API
+# (listados, polling, admin). Sin esto, una ráfaga de subidas de audio deja
+# ese pool compartido ocupado por minutos y peticiones normales empiezan a
+# encolarse detrás sin relación aparente con lo que el usuario está
+# haciendo. WhisperService ya serializa la transcripción en sí con su
+# propio lock (evita sobresuscribir CPU en el modelo) — subir este número
+# no paraleliza Whisper, solo evita que esa espera bloquee al resto de la
+# API mientras tanto.
+BACKGROUND_PROCESSING_WORKERS = _int_env("BACKGROUND_PROCESSING_WORKERS", "2")
+
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD")
 

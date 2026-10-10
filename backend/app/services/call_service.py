@@ -2,8 +2,8 @@ from app.schemas.call_history_list_response import CallHistoryListResponse
 from app.schemas.call_stats_response import CallStatsResponse
 from datetime import datetime
 
-from fastapi import BackgroundTasks, HTTPException, UploadFile
-from fastapi.responses import PlainTextResponse
+from fastapi import HTTPException, UploadFile
+from fastapi.responses import FileResponse, PlainTextResponse
 
 from app.ai.summary_service import CallSummaryInput, SummaryService
 from app.ai.providers.openrouter_provider import (
@@ -11,6 +11,7 @@ from app.ai.providers.openrouter_provider import (
     OpenRouterResponseError,
 )
 from app.ai.validators.summary_validator import SummaryValidationError
+from app.models.call_status import CallStatus
 from app.repositories.call_repository import CallRepository
 from app.schemas.audio_response import AudioResponse
 from app.schemas.call_detail_response import CallDetailResponse
@@ -20,8 +21,9 @@ from app.schemas.call_start_response import CallStartResponse
 from app.schemas.call_history_response import CallHistoryResponse
 from app.schemas.summary_response import SummaryResponse
 from app.services.audio_service import AudioMetadata, AudioService
+from app.services.background_executor import submit_background_processing
 from app.services.whisper_service import WhisperService
-from app.utils.filenames import generate_audio_name, generate_transcription_name
+from app.utils.filenames import generate_audio_name, generate_transcription_name, slugify
 from app.utils.logger import logger
 from app.utils.validators import audio_extension_for_media_type, validate_audio_media_type
 
@@ -35,11 +37,15 @@ class CallService:
         audio_service: AudioService | None = None,
         whisper_service: WhisperService | None = None,
         summary_service: SummaryService | None = None,
+        background_submitter=None,
     ):
         self.repository = repository or CallRepository()
         self.audio_service = audio_service or AudioService()
         self.whisper_service = whisper_service or WhisperService()
         self.summary_service = summary_service or SummaryService()
+        # Permite a las pruebas sustituir el despacho real (hilos de
+        # verdad, ver background_executor.py) por una llamada síncrona.
+        self._submit_background = background_submitter or submit_background_processing
 
     def create_call(self,call: CallCreate,current_user: dict,) -> CallResponse:
         call_datetime = call.call_datetime or datetime.now()
@@ -126,7 +132,6 @@ class CallService:
         self,
         call_id: int,
         file: UploadFile,
-        background_tasks: BackgroundTasks,
         user_id: int | None = None,
     ) -> AudioResponse:
         call_data = self.repository.get_recording_context(
@@ -179,7 +184,7 @@ class CallService:
         # respuesta regresa en cuanto el audio queda guardado; el frontend
         # consulta GET /calls/{id} hasta ver un status final (analyzed,
         # analysis_failed o transcription_failed).
-        background_tasks.add_task(
+        self._submit_background(
             self._process_audio_background,
             call_id=call_id,
             audio_path=str(audio.path),
@@ -229,7 +234,7 @@ class CallService:
                 call_id,
             )
             try:
-                self.repository.change_status(call_id, "transcription_failed")
+                self.repository.change_status(call_id, CallStatus.TRANSCRIPTION_FAILED)
             except Exception:
                 logger.exception(
                     "No se pudo marcar transcription_failed en la llamada %s",
@@ -253,7 +258,7 @@ class CallService:
                 call_id,
             )
             try:
-                self.repository.change_status(call_id, "transcription_failed")
+                self.repository.change_status(call_id, CallStatus.TRANSCRIPTION_FAILED)
             except Exception:
                 logger.exception(
                     "No se pudo marcar transcription_failed en la llamada %s",
@@ -269,7 +274,7 @@ class CallService:
                 call_id,
             )
             try:
-                self.repository.change_status(call_id, "analysis_failed")
+                self.repository.change_status(call_id, CallStatus.ANALYSIS_FAILED)
             except Exception:
                 logger.exception(
                     "No se pudo marcar analysis_failed en la llamada %s",
@@ -299,7 +304,7 @@ class CallService:
                 status_code=409,
                 detail="La llamada no tiene una transcripción disponible para analizar",
             )
-        if call.status == "processing":
+        if call.status == CallStatus.PROCESSING:
             # La transcripción en segundo plano (ver
             # _process_audio_background) todavía no termina — llamar aquí
             # encima dispararía un segundo análisis sobre texto que ni
@@ -323,6 +328,61 @@ class CallService:
             duration_seconds=call.audio_duration_seconds,
         )
 
+    def retry_transcription(
+        self,
+        call_id: int,
+        user_id: int | None = None,
+    ) -> AudioResponse:
+        """Re-run Whisper on the audio already stored for a call.
+
+        The only way a call reaches transcription_failed with an audio file
+        still on disk: the transcription itself raised (model hiccup, OOM),
+        or the process restarted mid-transcription (sweep_stuck_calls marks
+        it failed instead of silently re-transcribing a whole batch on every
+        restart — see that method's docstring). Either way, the audio is
+        intact; before this, there was no way to ask the app to try again.
+        """
+        row = self.repository.get_by_id(call_id, user_id=user_id)
+        if not row:
+            raise HTTPException(status_code=404, detail="No existe la llamada registrada")
+
+        filename, audio_path, mime_type, status = row[7], row[8], row[9], row[19]
+        if status != CallStatus.TRANSCRIPTION_FAILED:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Solo se puede reintentar la transcripción de una llamada "
+                    "marcada como transcription_failed"
+                ),
+            )
+        if not audio_path:
+            raise HTTPException(
+                status_code=404,
+                detail="No hay audio guardado para reintentar la transcripción",
+            )
+
+        self.repository.change_status(call_id, CallStatus.PROCESSING)
+        self._submit_background(
+            self._process_audio_background,
+            call_id=call_id,
+            audio_path=audio_path,
+            filename=filename,
+            mime_type=mime_type,
+            size_bytes=row[10],
+            user_id=user_id,
+        )
+
+        return AudioResponse(
+            call_id=call_id,
+            filename=filename,
+            status=CallStatus.PROCESSING,
+            stream_url=f"/api/calls/{call_id}/audio/stream",
+            download_url=f"/api/calls/{call_id}/audio/download",
+            transcription_download_url=f"/api/calls/{call_id}/transcription/download",
+            summary=None,
+            message="Reintentando transcripción en segundo plano.",
+        )
+
     def sweep_stuck_calls(self) -> None:
         """Resolve calls a previous process left mid-way (see main.py's startup).
 
@@ -335,10 +395,10 @@ class CallService:
         """
         for call_id, status in self.repository.list_stuck_calls():
             try:
-                if status == "transcribed":
+                if status == CallStatus.TRANSCRIBED:
                     self.retry_analysis(call_id, user_id=None)
                 else:
-                    self.repository.change_status(call_id, "transcription_failed")
+                    self.repository.change_status(call_id, CallStatus.TRANSCRIPTION_FAILED)
                 logger.info(
                     "Llamada %s (estaba en %s) resuelta al arrancar", call_id, status
                 )
@@ -385,9 +445,11 @@ class CallService:
         except (OpenRouterResponseError, SummaryValidationError, RuntimeError, ValueError) as exc:
             logger.warning("El análisis de la llamada %s no pudo completarse: %s", call_id, exc)
             try:
-                self.repository.change_status(call_id, "analysis_failed")
+                self.repository.change_status(call_id, CallStatus.ANALYSIS_FAILED)
             except Exception:
-                pass
+                logger.exception(
+                    "No se pudo marcar analysis_failed en la llamada %s", call_id
+                )
 
             message = (
                 f"Audio y transcripción guardados; no se generó el análisis con IA: {exc}"
@@ -405,7 +467,7 @@ class CallService:
                 score=0,
                 diagnosis="No disponible",
                 generated_at=None,
-                status="analysis_failed",
+                status=CallStatus.ANALYSIS_FAILED,
                 message=message,
                 ai_json=None,
             )
@@ -467,10 +529,6 @@ class CallService:
         call_id: int,
         user_id: int | None = None,
     ):
-        from fastapi.responses import FileResponse
-        from datetime import datetime as dt
-        from app.utils.filenames import slugify
-        
         audio_meta = self.get_audio_metadata(
             call_id,
             user_id=user_id,
@@ -479,14 +537,14 @@ class CallService:
             call_id,
             user_id=user_id,
         )
-        
+
         if row:
             prospect_name, call_datetime = row[0], row[1]
-            
+
             call_date = (
-                call_datetime.strftime("%d-%m-%Y") 
-                if call_datetime and isinstance(call_datetime, dt)
-                else dt.now().strftime("%d-%m-%Y")
+                call_datetime.strftime("%d-%m-%Y")
+                if call_datetime and isinstance(call_datetime, datetime)
+                else datetime.now().strftime("%d-%m-%Y")
             )
             download_filename = f"{slugify(prospect_name)}_{call_date}.webm"
         else:

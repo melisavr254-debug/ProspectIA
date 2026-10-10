@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import Any
 
 from app.database.connection import get_connection
+from app.models.call_status import CallStatus
 
 
 class CallRepository:
@@ -38,7 +39,7 @@ class CallRepository:
                         setter,
                         call_datetime,
                         initial_notes,
-                        "registered",
+                        CallStatus.REGISTERED,
                     ),
                 )
                 return cursor.fetchone()
@@ -278,7 +279,7 @@ class CallRepository:
                         audio_path,
                         mime_type,
                         size_bytes,
-                        "processing",
+                        CallStatus.PROCESSING,
                         call_id,
                     ),
                 )
@@ -318,7 +319,7 @@ class CallRepository:
                         size_bytes,
                         duration_seconds,
                         transcription,
-                        "transcribed",
+                        CallStatus.TRANSCRIBED,
                         call_id,
                     ),
                 )
@@ -358,7 +359,7 @@ class CallRepository:
                         json.dumps(analysis, ensure_ascii=False),
                         score,
                         diagnosis,
-                        "analyzed",
+                        CallStatus.ANALYZED,
                         call_id,
                     ),
                 )

@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import ENABLE_DB_CHECK, get_cors_origins
 from app.database.connection import test_database_connection
-from app.routes.calls import router as calls_router, service as call_service
+from app.routes.calls import router as calls_router, get_call_service
 from app.routes.auth import router as auth_router
 from app.routes.admin import router as admin_router
 from app.security.rate_limit import RateLimitMiddleware
@@ -16,7 +16,7 @@ from app.utils.logger import logger
 
 def _warm_whisper_model() -> None:
     try:
-        call_service.whisper_service.load_model()
+        get_call_service().whisper_service.load_model()
         logger.info("Modelo de Whisper precargado al arrancar")
     except Exception:
         # No tumba el arranque: si falla (p. ej. sin red todavía), la
@@ -27,7 +27,7 @@ def _warm_whisper_model() -> None:
 
 def _sweep_stuck_calls() -> None:
     try:
-        call_service.sweep_stuck_calls()
+        get_call_service().sweep_stuck_calls()
     except Exception:
         logger.exception("Error al revisar llamadas atoradas al arrancar")
 

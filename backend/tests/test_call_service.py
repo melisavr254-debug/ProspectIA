@@ -1,13 +1,17 @@
-import asyncio
 import io
 from datetime import datetime
 from types import SimpleNamespace
 
-from fastapi import BackgroundTasks, UploadFile
+from fastapi import UploadFile
 from starlette.datastructures import Headers
 
 from app.schemas.call_schema import CallUpdate
 from app.services.call_service import CallService
+
+
+def run_synchronously(func, **kwargs):
+    """Test double for CallService's background_submitter: runs inline, no threads."""
+    func(**kwargs)
 
 
 class FakeRepository:
@@ -121,6 +125,7 @@ def test_upload_audio_responds_immediately_and_processes_in_background():
         audio_service=FakeAudioService(),
         whisper_service=FakeWhisperService(),
         summary_service=FakeSummaryService(),
+        background_submitter=run_synchronously,
     )
 
     file = UploadFile(
@@ -129,16 +134,12 @@ def test_upload_audio_responds_immediately_and_processes_in_background():
         headers=Headers({"content-type": "audio/webm"}),
     )
 
-    background_tasks = BackgroundTasks()
-    response = service.upload_audio(7, file, background_tasks)
-
+    response = service.upload_audio(7, file)
 
     assert response.status == "processing"
     assert response.summary is None
-    assert repository.changed_status is None
-
-    asyncio.run(background_tasks())
-
+    # run_synchronously ya ejecutó _process_audio_background antes de
+    # regresar aquí — con el executor real correría en otro hilo.
     assert repository.changed_status == (7, "analysis_failed")
 
 
@@ -153,6 +154,7 @@ def test_background_processing_marks_transcription_failed_on_transcribe_error():
         audio_service=FakeAudioService(),
         whisper_service=FailingWhisperService(),
         summary_service=FakeSummaryService(),
+        background_submitter=run_synchronously,
     )
 
     file = UploadFile(
@@ -161,12 +163,75 @@ def test_background_processing_marks_transcription_failed_on_transcribe_error():
         headers=Headers({"content-type": "audio/webm"}),
     )
 
-    background_tasks = BackgroundTasks()
-    service.upload_audio(7, file, background_tasks)
-
-    asyncio.run(background_tasks())
+    service.upload_audio(7, file)
 
     assert repository.changed_status == (7, "transcription_failed")
+
+
+def test_retry_transcription_resets_status_and_reprocesses_the_stored_audio():
+    class RetryTranscriptionRepository:
+        def __init__(self):
+            self.status_changes = []
+
+        def get_by_id(self, call_id, user_id=None):
+            now = datetime.now()
+            return (
+                call_id, "Prospecto", "+521234567890", "Empresa", "Setter", now,
+                None, "llamada.webm", "/tmp/llamada.webm", "audio/webm", 123,
+                None, None, None, None, None, None, None, None,
+                "transcription_failed", now, now,
+            )
+
+        def change_status(self, call_id, status):
+            self.status_changes.append((call_id, status))
+            return (call_id, status)
+
+        def update_audio(self, **kwargs):
+            return (kwargs["call_id"], kwargs["filename"], kwargs["audio_path"], "transcribed")
+
+        def get_analysis_context(self, call_id, user_id=None):
+            return ("Setter", "Prospecto", "Empresa", "+521234567890", datetime.now())
+
+        def save_ai_analysis(self, **kwargs):
+            return (
+                kwargs["call_id"], kwargs["ai_summary"], kwargs["crm_summary"],
+                kwargs["score"], kwargs["diagnosis"], datetime.now(), "analyzed",
+            )
+
+    repository = RetryTranscriptionRepository()
+    service = CallService(
+        repository=repository,
+        whisper_service=FakeWhisperService(),
+        summary_service=FakeSuccessfulSummaryService(),
+        background_submitter=run_synchronously,
+    )
+
+    response = service.retry_transcription(7, user_id=3)
+
+    assert response.status == "processing"
+    # run_synchronously ya corrió _process_audio_background: debió volver
+    # a transcribir con el audio guardado y terminar analizada.
+    assert (7, "processing") in repository.status_changes
+
+
+def test_retry_transcription_rejects_a_call_that_is_not_transcription_failed():
+    class WrongStatusRepository:
+        def get_by_id(self, call_id, user_id=None):
+            now = datetime.now()
+            return (
+                call_id, "Prospecto", "+521234567890", "Empresa", "Setter", now,
+                None, "llamada.webm", "/tmp/llamada.webm", "audio/webm", 123,
+                12.5, "Ya transcrita", None, None, None, None, None, None,
+                "transcribed", now, now,
+            )
+
+    service = CallService(repository=WrongStatusRepository())
+
+    try:
+        service.retry_transcription(7, user_id=3)
+        assert False, "Debía lanzar HTTPException"
+    except Exception as exc:
+        assert exc.status_code == 409
 
 
 def test_retry_analysis_uses_the_saved_transcription_without_reuploading_audio():

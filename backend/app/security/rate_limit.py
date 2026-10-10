@@ -98,14 +98,36 @@ DEFAULT_RATE_LIMIT_SETTINGS = RateLimitSettings(
 
 
 class SlidingWindowRateLimiter:
-    """Keeps only recent request timestamps and is safe across application threads."""
+    """Keeps only recent request timestamps and is safe across application threads.
+
+    State is partitioned by rule name: each rule gets its own buckets dict,
+    last-seen dict, and lock. Before this, all rules shared one dict under
+    one lock, so a single request of any kind paid the cost of scanning
+    every identity seen recently across the whole app (every rule, not just
+    its own) to discard expired entries — and a burst of traffic on one
+    rule (say, "default") could make "analysis" checks slower too, despite
+    having nothing to do with each other.
+    """
 
     def __init__(self, max_buckets: int, max_window_seconds: int) -> None:
         self.max_buckets = max_buckets
         self.max_window_seconds = max_window_seconds
-        self._buckets: dict[str, deque[float]] = {}
-        self._last_seen: dict[str, float] = {}
-        self._lock = Lock()
+        self._buckets: dict[str, dict[str, deque[float]]] = {}
+        self._last_seen: dict[str, dict[str, float]] = {}
+        self._locks: dict[str, Lock] = {}
+        # Guards creating a new rule's partition only — the lookup below is
+        # otherwise just a dict read, so this is never on the hot path for
+        # a rule that's already been seen once.
+        self._structural_lock = Lock()
+
+    def _partition(self, rule_name: str) -> tuple[dict[str, deque[float]], dict[str, float], Lock]:
+        lock = self._locks.get(rule_name)
+        if lock is None:
+            with self._structural_lock:
+                lock = self._locks.setdefault(rule_name, Lock())
+                self._buckets.setdefault(rule_name, {})
+                self._last_seen.setdefault(rule_name, {})
+        return self._buckets[rule_name], self._last_seen[rule_name], lock
 
     def check_and_record(
         self,
@@ -117,52 +139,60 @@ class SlidingWindowRateLimiter:
         """Atomically check all identity keys, then record only an allowed request."""
         timestamp = monotonic() if now is None else now
         unique_keys = tuple(dict.fromkeys(keys))
+        buckets, last_seen, lock = self._partition(rule.name)
 
-        with self._lock:
-            self._discard_expired(timestamp)
+        with lock:
+            self._discard_expired(buckets, last_seen, timestamp)
             denied_retry_after = 0
-            buckets: list[deque[float]] = []
+            rule_buckets: list[deque[float]] = []
             cutoff = timestamp - rule.window_seconds
 
             for key in unique_keys:
-                bucket = self._buckets.setdefault(key, deque())
+                bucket = buckets.setdefault(key, deque())
                 while bucket and bucket[0] <= cutoff:
                     bucket.popleft()
-                self._last_seen[key] = timestamp
-                buckets.append(bucket)
+                last_seen[key] = timestamp
+                rule_buckets.append(bucket)
 
                 if len(bucket) >= rule.requests:
                     retry_after = math.ceil(rule.window_seconds - (timestamp - bucket[0]))
                     denied_retry_after = max(denied_retry_after, max(1, retry_after))
 
             if denied_retry_after:
-                self._trim_to_capacity()
+                self._trim_to_capacity(buckets, last_seen)
                 return False, 0, denied_retry_after
 
-            for bucket in buckets:
+            for bucket in rule_buckets:
                 bucket.append(timestamp)
-            self._trim_to_capacity()
-            remaining = min(rule.requests - len(bucket) for bucket in buckets)
+            self._trim_to_capacity(buckets, last_seen)
+            remaining = min(rule.requests - len(bucket) for bucket in rule_buckets)
             return True, remaining, 0
 
-    def _discard_expired(self, now: float) -> None:
+    def _discard_expired(
+        self,
+        buckets: dict[str, deque[float]],
+        last_seen: dict[str, float],
+        now: float,
+    ) -> None:
         stale_before = now - self.max_window_seconds
-        stale_keys = [
-            key for key, last_seen in self._last_seen.items() if last_seen <= stale_before
-        ]
+        stale_keys = [key for key, seen in last_seen.items() if seen <= stale_before]
         for key in stale_keys:
-            self._buckets.pop(key, None)
-            self._last_seen.pop(key, None)
+            buckets.pop(key, None)
+            last_seen.pop(key, None)
 
-    def _trim_to_capacity(self) -> None:
-        overflow = len(self._buckets) - self.max_buckets
+    def _trim_to_capacity(
+        self,
+        buckets: dict[str, deque[float]],
+        last_seen: dict[str, float],
+    ) -> None:
+        overflow = len(buckets) - self.max_buckets
         if overflow <= 0:
             return
 
-        oldest_keys = sorted(self._last_seen, key=self._last_seen.get)[:overflow]
+        oldest_keys = sorted(last_seen, key=last_seen.get)[:overflow]
         for key in oldest_keys:
-            self._buckets.pop(key, None)
-            self._last_seen.pop(key, None)
+            buckets.pop(key, None)
+            last_seen.pop(key, None)
 
 
 class RateLimitMiddleware:
@@ -250,7 +280,12 @@ class RateLimitMiddleware:
     def _select_rule(self, path: str, method: str) -> RateLimitRule:
         if path == "/api/auth/login":
             return self.settings.authentication
-        if method == "POST" and path.startswith("/api/calls/") and path.endswith("/audio"):
+        if method == "POST" and path.startswith("/api/calls/") and (
+            path.endswith("/audio") or path.endswith("/transcription/retry")
+        ):
+            # Mismo costo real que subir audio (dispara una transcripción
+            # completa de Whisper) — comparte su regla, más estricta que
+            # la de "default".
             return self.settings.audio_upload
         if method == "POST" and path.startswith("/api/calls/") and path.endswith("/analysis"):
             return self.settings.analysis
