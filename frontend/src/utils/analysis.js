@@ -128,10 +128,19 @@ const diagnosisLabel = !isEvaluable
     executiveSummaryText,
     evaluatedQuestions,
     filterScores,
-    greenFlags: Array.isArray(diagnosisInfo.green_flags) ? diagnosisInfo.green_flags : [],
-    redFlags: Array.isArray(diagnosisInfo.red_flags) ? diagnosisInfo.red_flags : [],
-    pendingQuestions: Array.isArray(diagnosisInfo.preguntas_no_realizadas) ? diagnosisInfo.preguntas_no_realizadas : [],
-    insufficientInfo: Array.isArray(diagnosisInfo.informacion_insuficiente) ? diagnosisInfo.informacion_insuficiente : [],
+    // Antes estas 4 listas venían de diagnostico_prospecto.green_flags/
+    // red_flags/preguntas_no_realizadas/informacion_insuficiente — campos
+    // que el backend ya documenta como no confiables (el modelo a veces
+    // solo pone ahí códigos sueltos, desincronizados de la clasificación
+    // real de cada pregunta). El backend mismo dejó de usarlos para
+    // reconstruir el resumen de CRM, derivándolo de preguntas_evaluadas en
+    // su lugar (ver SummaryValidator._by_classification) — esto hace lo
+    // mismo aquí, para que la tarjeta visual y el texto del CRM siempre
+    // coincidan.
+    greenFlags: evaluatedQuestions.filter((item) => item?.clasificacion === "Green Flag"),
+    redFlags: evaluatedQuestions.filter((item) => item?.clasificacion === "Red Flag"),
+    pendingQuestions: evaluatedQuestions.filter((item) => item?.clasificacion === "Pregunta no realizada"),
+    insufficientInfo: evaluatedQuestions.filter((item) => item?.clasificacion === "Información insuficiente"),
     coveragePercent,
     questionsDone,
     questionsPartial,
