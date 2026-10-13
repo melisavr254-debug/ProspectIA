@@ -326,8 +326,11 @@ export default function AudioRecorder({
         return;
       }
 
+      // Mono explícito: el default del navegador a veces toma el micrófono
+      // en estéreo, duplicando el tamaño del archivo sin ninguna ganancia
+      // real para una grabación de voz.
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
+        audio: { channelCount: 1 },
       });
 
       streamRef.current = stream;
@@ -341,7 +344,15 @@ export default function AudioRecorder({
         ? "audio/webm;codecs=opus"
         : "audio/webm";
 
-      const mediaRecorder = new MediaRecorder(stream, { mimeType });
+      // Sin audioBitsPerSecond, cada navegador elige su propio default —
+      // en algunos puede ser mucho más alto de lo que una grabación de voz
+      // necesita (visto en producción: 5.5 minutos pasando de 30MB, el
+      // límite de nginx). 32 kbps en mono es voz clara de sobra; a esa
+      // tasa, una llamada de una hora pesa ~14MB en vez de cientos.
+      const mediaRecorder = new MediaRecorder(stream, {
+        mimeType,
+        audioBitsPerSecond: 32000,
+      });
       mediaRecorderRef.current = mediaRecorder;
       chunksRef.current = [];
 
