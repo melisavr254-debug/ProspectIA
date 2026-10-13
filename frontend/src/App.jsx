@@ -804,6 +804,14 @@ useEffect(() => {
     // llamada se creó al vuelo, ese closure todavía tenía currentCall null.
     navigate(`/new-call/${result.call_id}`, { replace: true });
 
+    // El audio ya está guardado en el servidor en este punto — isProcessing
+    // solo necesita proteger la subida en sí (evitar abandonarla a medias
+    // si el setter le da "Nueva llamada" mientras todavía sube), no los
+    // minutos de transcripción + análisis que siguen después. Eso se
+    // transcribe/analiza en segundo plano de forma independiente por
+    // llamada, así que no hay razón para bloquear al setter de grabar la
+    // siguiente mientras tanto — ver handleNewCall.
+    dispatch({ type: "isProcessing", value: false });
     dispatch({ type: "isPollingAnalysis", value: true });
     pollGenerationRef.current += 1;
     void pollCallStatus(result.call_id, pollGenerationRef.current);
@@ -1066,6 +1074,7 @@ useEffect(() => {
                     onEnsureCall={ensureCall}
                     onProcessingStarted={handleProcessingStarted}
                     onAnalysisReady={handleAnalysisReady}
+                    onProcessingFailed={() => dispatch({ type: "isProcessing", value: false })}
                     onRecordingStarted={(data) => dispatch({ type: "callUpdated", call: data })}
                   />
                 )}

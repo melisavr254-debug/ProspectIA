@@ -81,6 +81,7 @@ export default function AudioRecorder({
   onEnsureCall,
   onProcessingStarted,
   onAnalysisReady,
+  onProcessingFailed,
   onRecordingStarted,
 }) {
   const mediaRecorderRef = useRef(null);
@@ -503,6 +504,11 @@ export default function AudioRecorder({
             : "No fue posible procesar la llamada. Revisa los datos e inténtalo de nuevo.",
         });
       }
+      // Sin esto, isProcessing (en App.jsx) se queda en true para siempre:
+      // solo onAnalysisReady lo libera, y eso nunca se dispara si la subida
+      // falla — el setter quedaba sin poder grabar la siguiente llamada
+      // hasta recargar la página.
+      onProcessingFailed?.();
     } finally {
       if (uploadAbortControllerRef.current === controller) {
         uploadAbortControllerRef.current = null;
