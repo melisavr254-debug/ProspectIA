@@ -6,7 +6,7 @@
 
 ## Qué hace
 
-* Registro de llamadas y grabación de audio desde el navegador.
+* Grabación de audio desde el navegador sin registrar datos, el setter da clic en grabar; los datos del prospecto (nombre, teléfono, empresa, notas) se capturan en un formulario corto *al terminar* la grabación, no antes.
 * Transcripción automática del audio (Whisper, local).
 * Análisis de la llamada con IA: diagnóstico del prospecto, puntuación por filtro (Problema / Preparación / Personalidad), preguntas evaluadas con evidencia, y un **resumen listo para pegar en el CRM**.
 * Historial de llamadas con búsqueda y filtros, y estadísticas generales.
@@ -105,7 +105,7 @@ Copia `.env.example` a `.env` (en la raíz, para Docker; o dentro de `backend/`,
 | `AUDIO_STORAGE_PATH`, `TRANSCRIPTION_STORAGE_PATH`, `SUMMARY_STORAGE_PATH` | Rutas de almacenamiento local de audios, transcripciones y resúmenes. |
 | `BACKGROUND_PROCESSING_WORKERS` | Hilos dedicados a transcribir + analizar audio subido (por defecto 2), separados del pool que atiende el resto de la API — así una ráfaga de subidas no deja sin hilos libres a los listados, el polling o el panel de admin. Subir este número no paraleliza Whisper en sí (ver `whisper_service.py`), solo cuántas subidas pueden esperar en cola sin competir por el pool compartido. |
 
-### Ajuste fino de OpenRouter
+### Ajuste de OpenRouter
 
 OpenRouter enruta un mismo modelo entre distintos proveedores de infraestructura por detrás, así que cada petición puede comportarse un poco distinto (a veces tarda más, a veces responde vacío) — la app ya reintenta sola cuando esto pasa, pero estas variables ayudan a que falle menos seguido y a que el fallo, cuando pasa, sea rápido y claro:
 
@@ -175,9 +175,32 @@ docker compose ps
 
 Si alguno no llega a `healthy`, revisa sus logs (`docker compose logs backend`, por ejemplo) antes de asumir que algo del frontend está mal — la mayoría de los problemas de "no carga" o "no entra" vienen de que el backend o la base de datos no terminaron de arrancar bien.
 
+### Actualizar un servidor que ya estaba corriendo
+
+Esto es distinto del primer arranque — un `docker compose up -d --build` solo no siempre basta:
+
+```bash
+git pull origin main
+docker compose down
+docker compose up -d --build
+```
+
+`docker compose down` (sin `-v`) no borra el volumen de Postgres ni los archivos de `storage/` — solo quita los contenedores y la red, y `up` los vuelve a crear juntos desde cero. Esto importa porque, si `docker-compose.yml` cambió (por ejemplo la configuración de red), un `up --build` normal solo reconstruye el contenedor cuya imagen cambió (el backend) y deja el resto (la base de datos) corriendo en la red vieja — y entonces el backend ya no puede encontrarla por nombre.
+
+**Después de actualizar, revisa si hay migraciones nuevas en `database/migrations/` que no estén aplicadas.** Las migraciones solo corren solas la primera vez, sobre una base de datos completamente vacía — en un servidor que ya tenía datos de antes, cada migración nueva hay que correrla a mano:
+
+```bash
+docker exec -i prospectia-db psql -U <usuario_postgres> -d <nombre_db> < database/migrations/<archivo_nuevo>.sql
+```
+
+Son seguras de correr aunque ya estuvieran aplicadas (usan `IF NOT EXISTS`), así que ante la duda no pasa nada por repetirlas.
+
 ### Si algo no funciona al desplegar
 
 - **El login se queda cargando y truena, o cualquier acción que toque la base de datos falla:** revisa `docker compose logs backend` buscando errores de conexión a Postgres. `DATABASE_URL` en `docker-compose.yml` usa el hostname `db` — eso es correcto y ya viene resuelto siempre que uses este `docker-compose.yml` tal cual (los tres servicios comparten la misma red interna de Docker); solo sería un problema si cambias esa variable a mano o mueves la base de datos fuera de este `docker-compose.yml`.
+- **El log dice `error connecting ... failed to resolve host 'db'`:** la base de datos quedó en una red de Docker distinta a la del backend — típicamente pasa al actualizar sin recrear todo junto. Ver "Actualizar un servidor que ya estaba corriendo" arriba (`docker compose down` + `up -d --build`, no solo `up -d --build`).
+- **El backend no arranca y el log dice `RuntimeError: JWT_SECRET_KEY no está configurado o es demasiado corto`:** es literal — el valor en el `.env` tiene menos de 32 caracteres. Genera uno nuevo con `openssl rand -hex 32` y reemplázalo. Esto cierra cualquier sesión que estuviera activa (los tokens firmados con el secreto viejo dejan de ser válidos), pero no afecta contraseñas ni datos guardados.
+- **El login responde 500 (no 401) y el log dice `psycopg.errors.UndefinedColumn: column "token_version" does not exist`** (o cualquier otra columna): falta aplicar una migración en un servidor que ya tenía base de datos de antes — ver "Después de actualizar, revisa si hay migraciones nuevas" arriba. El mensaje genérico "Usuario o contraseña incorrectos" de la pantalla de login no distingue un 401 real de un 500 del servidor — si pasa esto, siempre confirma el código de estado real en la pestaña Network antes de asumir que es la contraseña.
 - **Una llamada se queda en "No fue posible procesar la llamada" y el contenedor del backend se reinicia solo:** casi siempre es falta de RAM al cargar el modelo de Whisper — ver el requisito de arriba.
 - **No puedes entrar con `ADMIN_USERNAME`/`ADMIN_PASSWORD`:** ese usuario solo se crea automáticamente si la tabla `users` estaba vacía en el momento del primer arranque. Si ya existe cualquier usuario (por ejemplo porque restauraste un backup), usa `docker compose exec backend python -m scripts.create_admin --username <usuario> --reset` para fijarle una contraseña conocida.
 
