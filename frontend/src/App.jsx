@@ -700,6 +700,12 @@ const handleSelectCall = async (callId,signal,shouldNavigate = true,useSelection
     }
 
     const isTerminal = TERMINAL_CALL_STATUSES.has(callDetail.status);
+    // "registered" = la llamada se creó pero nunca llegó a guardarse audio
+    // (p. ej. una subida rechazada, o salir a medio grabar sin detener).
+    // No es un estado terminal, pero tampoco hay nada corriendo en segundo
+    // plano que esperar — sin este caso aparte, la pantalla mostraba
+    // "Transcribiendo..." para siempre sobre una llamada que nunca empezó.
+    const isAbandoned = callDetail.status === "registered";
 
     dispatch({
       type: view === "new-call" ? "newCallSelected" : "historyCallSelected",
@@ -709,8 +715,10 @@ const handleSelectCall = async (callId,signal,shouldNavigate = true,useSelection
 
     pollGenerationRef.current += 1;
 
-  
-    if (!isTerminal) {
+    if (isAbandoned) {
+      dispatch({ type: "lastKnownCallStatus", value: "registered" });
+      dispatch({ type: "analysisTimedOut", value: true });
+    } else if (!isTerminal) {
       dispatch({ type: "isPollingAnalysis", value: true });
       void pollCallStatus(callId, pollGenerationRef.current);
     }
@@ -1115,8 +1123,18 @@ useEffect(() => {
                 {!analysisResult?.summary && analysisTimedOut && (
                   <section className="content-card recording-card">
                     <div className="processing-state" role="status" aria-live="polite">
-                      <p className="processing-title">Esto está tardando más de lo normal</p>
-                      {lastKnownCallStatus === "transcribed" ? (
+                      <p className="processing-title">
+                        {lastKnownCallStatus === "registered"
+                          ? "Esta llamada no tiene audio guardado"
+                          : "Esto está tardando más de lo normal"}
+                      </p>
+                      {lastKnownCallStatus === "registered" ? (
+                        <p className="processing-subtitle">
+                          Nunca llegó a guardarse el audio (una subida que falló, o se salió de la
+                          grabación sin detenerla). No hay nada que recuperar aquí — registra la
+                          llamada de nuevo desde "Nueva llamada".
+                        </p>
+                      ) : lastKnownCallStatus === "transcribed" ? (
                         <>
                           <p className="processing-subtitle">
                             El audio ya se transcribió — solo falta generar el análisis de IA.
