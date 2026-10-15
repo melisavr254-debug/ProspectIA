@@ -228,6 +228,12 @@ class CallService:
         """
         try:
             transcription = self.whisper_service.transcribe(audio_path)
+            logger.info(
+                "Llamada %s transcrita en %.1fs (audio de %.1fs)",
+                call_id,
+                transcription.processing_time_seconds,
+                transcription.duration_seconds or 0,
+            )
         except Exception:
             logger.exception(
                 "Error transcribiendo el audio de la llamada %s (segundo plano)",

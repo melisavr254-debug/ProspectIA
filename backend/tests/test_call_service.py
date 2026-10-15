@@ -52,7 +52,11 @@ class FakeAudioService:
 
 class FakeWhisperService:
     def transcribe(self, path):
-        return SimpleNamespace(duration_seconds=12.5, text="Transcripción de prueba")
+        return SimpleNamespace(
+            duration_seconds=12.5,
+            processing_time_seconds=0.8,
+            text="Transcripción de prueba",
+        )
 
 
 class FakeSummaryService:
