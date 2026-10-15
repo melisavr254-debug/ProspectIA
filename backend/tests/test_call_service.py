@@ -234,17 +234,20 @@ def test_retry_transcription_rejects_a_call_that_is_not_transcription_failed():
         assert exc.status_code == 409
 
 
-def test_retry_analysis_uses_the_saved_transcription_without_reuploading_audio():
+def test_retry_analysis_responds_immediately_and_analyzes_in_background():
     repository = FakeRetryRepository()
     service = CallService(
         repository=repository,
         summary_service=FakeSuccessfulSummaryService(),
+        background_submitter=run_synchronously,
     )
 
     response = service.retry_analysis(7, user_id=3)
 
-    assert response.status == "analyzed"
-    assert response.diagnosis == "Información insuficiente – Llamada no evaluable"
+    # La respuesta inmediata no trae el resultado todavía — eso ya lo dejó
+    # guardado run_synchronously (ejecutó _analyze_transcription antes de
+    # regresar aquí); con el executor real correría en otro hilo.
+    assert response.status == "analysis_failed"
     assert repository.saved_analysis["call_id"] == 7
     assert repository.saved_analysis["crm_summary"] == "Resumen para CRM"
 

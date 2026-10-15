@@ -296,7 +296,18 @@ class CallService:
         call_id: int,
         user_id: int | None = None,
     ) -> SummaryResponse:
-        """Re-run an analysis from a stored transcription without re-uploading audio."""
+        """Kick off a background re-analysis from the stored transcription.
+
+        Antes corría dentro de la misma petición HTTP y podía tardar varios
+        minutos (hasta 3 intentos a OPENROUTER_TIMEOUT cada uno) — nada en
+        la cadena de proxies delante de este backend (Cloudflare incluido)
+        garantiza sostener una conexión abierta tanto tiempo, así que la
+        pestaña se quedaba esperando una respuesta que a veces nunca
+        llegaba, aunque el servidor sí hubiera terminado bien. Mismo
+        arreglo que upload_audio: responde de inmediato, el trabajo real
+        corre en el executor dedicado, y el frontend se entera por sondeo
+        (poll), igual que ya hace después de subir audio.
+        """
         call = self.get_call_detail(call_id, user_id=user_id)
         transcription = (call.transcription or "").strip()
         if not transcription:
@@ -315,7 +326,8 @@ class CallService:
                 detail="La llamada todavía se está transcribiendo; espera a que termine.",
             )
 
-        return self._analyze_transcription(
+        self._submit_background(
+            self._analyze_transcription,
             call_id=call_id,
             analysis_context=(
                 call.setter,
@@ -326,6 +338,18 @@ class CallService:
             ),
             transcription=transcription,
             duration_seconds=call.audio_duration_seconds,
+        )
+
+        return SummaryResponse(
+            call_id=call_id,
+            summary="",
+            crm_summary="",
+            score=0,
+            diagnosis="No disponible",
+            generated_at=None,
+            status=call.status,
+            message="Analizando con IA en segundo plano.",
+            ai_json=None,
         )
 
     def retry_transcription(

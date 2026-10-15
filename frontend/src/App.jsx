@@ -500,25 +500,18 @@ const handleNewCall = () => {
         throw new Error("No se pudo reintentar el análisis.");
       }
 
-      const summary = await response.json();
-      dispatch({
-        type: "analysisReady",
-        result: {
-          ...analysisResult,
-          summary,
-          transcription_download_url: `/api/calls/${currentCall.id}/transcription/download`,
-        },
-      });
-      dispatch({
-        type: "copyStatus",
-        value: summary.status === "analyzed"
-          ? "Análisis actualizado correctamente."
-          : summary.message,
-      });
-
-      if (currentCall?.id) {
-        navigate(isHistoryView ? `/history/${currentCall.id}` : `/new-call/${currentCall.id}`, { replace: true });
-      }
+      // La respuesta ya no trae el resultado — el análisis corre en
+      // segundo plano (puede tardar varios minutos) y se entera por
+      // sondeo, igual que después de subir audio. Antes esta petición se
+      // quedaba esperando minutos a que el servidor respondiera, y nada
+      // en la cadena de proxies delante del backend garantiza sostener
+      // esa conexión abierta tanto tiempo.
+      dispatch({ type: "copyStatus", value: "" });
+      dispatch({ type: "analysisTimedOut", value: false });
+      dispatch({ type: "lastKnownCallStatus", value: null });
+      dispatch({ type: "isPollingAnalysis", value: true });
+      pollGenerationRef.current += 1;
+      void pollCallStatus(currentCall.id, pollGenerationRef.current);
     } catch (error) {
       dispatch({
         type: "copyStatus",
