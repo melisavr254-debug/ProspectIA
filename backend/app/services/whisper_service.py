@@ -54,10 +54,18 @@ class WhisperService:
         # prevents concurrent requests from oversubscribing CPU and model memory.
         with self._transcription_lock:
             started_at = perf_counter()
+            # vad_filter: sin esto, un tramo largo de silencio o solo ruido
+            # de fondo (p. ej. una llamada que se queda grabando tras
+            # colgar) puede hacer que el modelo "alucine", repitiendo la
+            # misma palabra o sonido cientos de veces en vez de reconocer
+            # que no hay voz — visto en producción en una llamada de 20
+            # minutos real. Filtrar silencio antes de transcribir evita
+            # esto y de paso reduce cuánto audio hay que procesar.
             segments, info = self.load_model().transcribe(
                 audio_path,
                 language=self.language,
                 beam_size=self.beam_size,
+                vad_filter=True,
             )
             return TranscriptionResult(
                 text=self.normalize(segments),
