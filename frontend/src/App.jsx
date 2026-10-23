@@ -405,9 +405,13 @@ const handleNewCall = () => {
     const crmSummaryBase = crmSummaryText
       .replace(/\n(?:PRÓXIMA ACCIÓN SUGERIDA|PRÓXIMA ACCIÓN)\s*[\s\S]*$/i, "")
       .trim();
+    // executiveSummaryText, no summaryGeneralText: ya viene vacío cuando
+    // crmSummaryBase incluye el mismo texto (ver getAnalysisViewModel) —
+    // usar el campo sin filtrar aquí duplicaba "RESUMEN GENERAL" en el
+    // portapapeles cada vez que el resumen de CRM ya lo traía incluido.
     const summaryText = [
       crmSummaryBase,
-      summaryGeneralText && `RESUMEN GENERAL\n${summaryGeneralText}`,
+      executiveSummaryText && `RESUMEN GENERAL\n${executiveSummaryText}`,
       nextActionText && `PRÓXIMA ACCIÓN SUGERIDA\n${nextActionText}`,
     ]
       .filter(Boolean)
