@@ -40,6 +40,11 @@ class FakeRepository:
         self.changed_status = (call_id, status)
         return (call_id, status)
 
+    def save_analysis_failure(self, call_id, message):
+        self.changed_status = (call_id, "analysis_failed")
+        self.saved_failure_message = message
+        return (call_id, "analysis_failed")
+
     def save_ai_analysis(self, **kwargs):
         raise AssertionError("save_ai_analysis should not run when analysis fails")
 
@@ -99,6 +104,7 @@ class FakeRetryRepository:
             "analysis_failed",
             now,
             now,
+            None,
         )
 
     def save_ai_analysis(self, **kwargs):
@@ -112,6 +118,10 @@ class FakeRetryRepository:
             datetime.now(),
             "analyzed",
         )
+
+    def save_analysis_failure(self, call_id, message):
+        self.saved_failure_message = message
+        return (call_id, "analysis_failed")
 
 
 class FakeSuccessfulSummaryService:
@@ -151,6 +161,9 @@ def test_upload_audio_responds_immediately_and_processes_in_background():
     # run_synchronously ya ejecutó _process_audio_background antes de
     # regresar aquí — con el executor real correría en otro hilo.
     assert repository.changed_status == (7, "analysis_failed")
+    # El motivo del fallo queda guardado (no solo el estado), para que
+    # llegue hasta la pantalla vía GET /calls/:id en vez de perderse.
+    assert repository.saved_failure_message is not None
 
 
 def test_background_processing_marks_transcription_failed_on_transcribe_error():
@@ -429,12 +442,16 @@ def test_sweep_stuck_calls_retries_transcribed_and_fails_processing():
                 call_id, "Prospecto", "+521234567890", "Empresa", "Setter", now,
                 None, "llamada.webm", "/tmp/llamada.webm", "audio/webm", 123,
                 12.5, "Transcripción guardada", None, None, None, None, None,
-                None, "transcribed", now, now,
+                None, "transcribed", now, now, None,
             )
 
         def change_status(self, call_id, status):
             self.status_changes.append((call_id, status))
             return (call_id, status)
+
+        def save_analysis_failure(self, call_id, message):
+            self.status_changes.append((call_id, "analysis_failed"))
+            return (call_id, "analysis_failed")
 
         def save_ai_analysis(self, **kwargs):
             self.saved_analysis = kwargs

@@ -479,14 +479,13 @@ class CallService:
             )
         except (OpenRouterResponseError, SummaryValidationError, RuntimeError, ValueError) as exc:
             logger.warning("El análisis de la llamada %s no pudo completarse: %s", call_id, exc)
+            message = self._analysis_failure_message(exc)
             try:
-                self.repository.change_status(call_id, CallStatus.ANALYSIS_FAILED)
+                self.repository.save_analysis_failure(call_id, message)
             except Exception:
                 logger.exception(
                     "No se pudo marcar analysis_failed en la llamada %s", call_id
                 )
-
-            message = self._analysis_failure_message(exc)
 
             return SummaryResponse(
                 call_id=call_id,
@@ -731,6 +730,7 @@ class CallService:
             status=row[19],
             created_at=row[20],
             updated_at=row[21],
+            analysis_failure_message=row[22],
         )
     def get_stats(self, user_id: int | None = None) -> CallStatsResponse:
         (

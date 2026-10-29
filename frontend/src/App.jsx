@@ -82,7 +82,8 @@ const buildAnalysisResult = (callDetail, callId) => ({
     score: callDetail.ai_score,
     diagnosis: callDetail.ai_diagnosis,
     ai_json: callDetail.ai_json,
-    message: STATUS_FALLBACK_MESSAGES[callDetail.status],
+    message:
+      callDetail.analysis_failure_message || STATUS_FALLBACK_MESSAGES[callDetail.status],
   },
   transcription_download_url: `/api/calls/${callId}/transcription/download`,
 });

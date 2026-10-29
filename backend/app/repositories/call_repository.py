@@ -128,7 +128,8 @@ class CallRepository:
                             initial_notes, audio_filename, audio_path, audio_mime_type,
                             audio_size_bytes, audio_duration_seconds, transcription,
                             ai_summary, crm_summary, ai_json,
-                            ai_score, ai_diagnosis, analysis_date, status, created_at, updated_at
+                            ai_score, ai_diagnosis, analysis_date, status, created_at, updated_at,
+                            analysis_failure_message
                         FROM calls
                         WHERE id = %s;
                         """,
@@ -142,7 +143,8 @@ class CallRepository:
                             initial_notes, audio_filename, audio_path, audio_mime_type,
                             audio_size_bytes, audio_duration_seconds, transcription,
                             ai_summary, crm_summary, ai_json,
-                            ai_score, ai_diagnosis, analysis_date, status, created_at, updated_at
+                            ai_score, ai_diagnosis, analysis_date, status, created_at, updated_at,
+                            analysis_failure_message
                         FROM calls
                         WHERE id = %s
                           AND user_id = %s;
@@ -347,6 +349,7 @@ class CallRepository:
                         ai_diagnosis = %s,
                         analysis_date = CURRENT_TIMESTAMP,
                         status = %s,
+                        analysis_failure_message = NULL,
                         updated_at = CURRENT_TIMESTAMP
                     WHERE id = %s
                     RETURNING
@@ -423,6 +426,31 @@ class CallRepository:
                     RETURNING id, status;
                     """,
                     (status, call_id),
+                )
+                return cursor.fetchone()
+
+    def save_analysis_failure(self, call_id: int, message: str):
+        """Persist why the analysis failed, not just that it did.
+
+        Sin esto, CallService._analysis_failure_message() calculaba un
+        mensaje distinto por causa (timeout, créditos, respuesta
+        inválida...) pero se perdía: la respuesta inmediata de
+        retry_analysis no es la que el frontend termina mostrando (hace
+        polling sobre GET /calls/:id en su lugar, ver sección 3 de
+        docs/arquitectura.md), y ese endpoint no traía ningún mensaje.
+        """
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    UPDATE calls
+                    SET status = %s,
+                        analysis_failure_message = %s,
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE id = %s
+                    RETURNING id, status;
+                    """,
+                    (CallStatus.ANALYSIS_FAILED, message, call_id),
                 )
                 return cursor.fetchone()
 
