@@ -1,0 +1,209 @@
+# Documentación técnica — ProspectIA
+
+## 1. Arquitectura general
+
+```
+Navegador (setter)
+      │  HTTPS
+      ▼
+Cloudflare                          ← proxy externo, fuera del repo
+      │
+      ▼
+nginx del HOST (fuera del repo, en el servidor directamente)
+      │  proxy_pass a 192.168.10.8:8080
+      ▼
+docker-compose (este repo, docker-compose.yml)
+  ┌─────────────────────────────────────────────┐
+  │  frontend (nginx + build de React)           │
+  │   - sirve los archivos estáticos             │
+  │   - proxy /api/* → backend:8000              │
+  │   - frontend/nginx.conf                      │
+  └───────────────────┬───────────────────────────┘
+                       │ red interna (subnet fijo 172.28.0.0/24)
+                       ▼
+  ┌─────────────────────────────────────────────┐
+  │  backend (FastAPI + uvicorn)                 │
+  │   - backend/app/main.py                      │
+  └───────────────────┬───────────────────────────┘
+                       │
+                       ▼
+  ┌─────────────────────────────────────────────┐
+  │  db (Postgres 17)                            │
+  │   - puerto 5433 solo en 127.0.0.1 (admin     │
+  │     por túnel SSH, nunca expuesto)           │
+  └─────────────────────────────────────────────┘
+```
+
+**Por qué hay dos nginx.** El nginx del host y el nginx del contenedor `frontend` son cosas distintas. El del host no está en este repositorio — vive directamente en el servidor y lo administra quien tenga acceso a él — y fue el que causó el incidente de los 504 en llamadas largas: le faltaban `client_max_body_size` y `proxy_read_timeout`, cortando la conexión antes de que el backend terminara de responder. El nginx del contenedor (`frontend/nginx.conf`) ya trae esos valores ajustados (`client_max_body_size 30m`, `proxy_read_timeout 900s`), pero eso no sirve de nada si la capa de enfrente corta primero.
+
+**Red interna fija.** `docker-compose.yml` fija el subnet en `172.28.0.0/24` (sección `networks.default.ipam`) en vez de dejar que Docker asigne uno dinámico. Esto es necesario para que el backend pueda confiar en `TRUSTED_PROXY_IPS=172.28.0.0/24` y así calcular la IP real de cada usuario a partir del encabezado `X-Forwarded-For` que manda el nginx del contenedor — sin esto, el limitador de solicitudes (sección 7) agruparía a todos los usuarios bajo una sola IP.
+
+**Importante al desplegar:** si se cambia la configuración de red en `docker-compose.yml`, hay que bajar y volver a levantar los contenedores (`docker compose down && docker compose up -d --build`), no solo `up -d --build` — de lo contrario puede quedar un contenedor viejo colgado de la red anterior, con errores de resolución de DNS entre contenedores (`failed to resolve host db`).
+
+---
+
+## 2. Backend por capas
+
+`backend/app/` sigue una separación de responsabilidades:
+
+```
+routes/        → reciben la petición HTTP, validan el esquema de entrada/salida
+  ↓
+services/      → la lógica de negocio real (call_service.py es el más grande)
+  ↓
+repositories/  → únicamente acceso a la base de datos (SQL vía psycopg)
+  ↓
+database/      → conexión a Postgres
+```
+
+`schemas/` (Pydantic) define los contratos de entrada/salida de cada endpoint, independiente de las capas anteriores. `security/` (JWT, hash de contraseñas, rate limiting) y `ai/` (proveedor de OpenRouter, construcción de prompts, validación de la respuesta del modelo) son transversales, usados desde `services/`.
+
+Esta separación permite, por ejemplo, que `call_service.py` no sepa nada de SQL (eso vive en `call_repository.py`), y que agregar un segundo proveedor de IA (ya existe un stub en `ai/providers/ollama_provider.py`) no requiera tocar las rutas.
+
+---
+
+## 3. Procesamiento en segundo plano
+
+**El problema que resuelve.** Transcribir y analizar una llamada real puede tardar varios minutos. Si eso corriera dentro de la misma petición HTTP de subida de audio, cualquier proxy con un timeout más corto que eso (Cloudflare, el nginx del host) corta la conexión antes de que termine — el navegador del setter ve un error aunque el backend sí haya terminado de procesar.
+
+**La solución.** `POST /calls/:id/audio` (y los reintentos de transcripción/análisis) responden de inmediato, y el trabajo real se manda a un `ThreadPoolExecutor` dedicado (`backend/app/services/background_executor.py`), separado del pool compartido que usa FastAPI/uvicorn para servir el resto de la API:
+
+```python
+# background_executor.py
+_executor = ThreadPoolExecutor(
+    max_workers=config.BACKGROUND_PROCESSING_WORKERS,
+    thread_name_prefix="call-audio-processing",
+)
+```
+
+Está separado del pool compartido a propósito: antes, procesar una subida ocupaba un hilo del pool compartido durante todo el tiempo que tardaba transcribir + analizar — una ráfaga de subidas podía dejar ese pool sin hilos libres para peticiones normales (listados, polling, panel de admin).
+
+**Cómo se entera el frontend.** El frontend hace polling (`pollCallStatus` en `App.jsx`) contra `GET /calls/:id` hasta que el estado de la llamada llega a uno terminal (`analyzed`, `analysis_failed`, `transcription_failed` — ver sección 6).
+
+---
+
+## 4. Transcripción (Whisper)
+
+`backend/app/services/whisper_service.py`, usando `faster-whisper` (CTranslate2) con el modelo `small`, cómputo `int8` (balance de precisión/velocidad adecuado para CPU).
+
+- **`vad_filter=True`** (`whisper_service.py:68`): filtra silencio/ruido antes de transcribir. Sin esto, un tramo largo de silencio (p. ej. una llamada que se queda grabando después de colgar) puede hacer que el modelo "alucine", repitiendo la misma palabra cientos de veces en vez de reconocer que no hay voz — visto en un caso real en producción.
+- **`beam_size=2`** (configurable vía `WHISPER_BEAM_SIZE`): el default recomendado por el modelo es 5. Se probó con llamadas reales que 2 da una transcripción prácticamente idéntica a 5, mientras que 1 sí mostró degradación real (una palabra alucinada, un cambio de significado). 2 es el punto de equilibrio entre tiempo de CPU y precisión.
+
+---
+
+## 5. Proveedor de IA (OpenRouter)
+
+`backend/app/ai/providers/openrouter_provider.py`. Dos mecanismos de resiliencia independientes, que no deben confundirse:
+
+**a) Fallback de modelo a nivel de OpenRouter.** Si `OPENROUTER_FALLBACK_MODELS` tiene valor, la petición manda `"models": [modelo_principal, *fallbacks]` en vez de `"model": modelo_principal` (`openrouter_provider.py:151-158`). OpenRouter intenta el primero y, si falla **del lado del proveedor** (modelo caído, saturado), pasa al siguiente dentro de la misma petición. No cubre: modelo con ID inexistente de forma permanente a nivel de cuenta/créditos insuficientes — eso no es una falla "del proveedor", es un error de la petición en sí.
+
+**b) Reintentos propios de la aplicación.** `SummaryService` (`backend/app/ai/summary_service.py`) reintenta hasta 3 veces ante respuesta vacía, tokens filtrados, o fallo de validación del JSON esperado — independiente de (a), y es lo único que cubre esos casos.
+
+**Mensajes de error diferenciados.** `CallService._analysis_failure_message()` (`call_service.py`) traduce cada tipo de fallo a un mensaje distinto y accionable para quien lo ve, en vez de un texto genérico igual para cualquier causa — créditos agotados, configuración faltante, timeout, respuesta inválida del modelo, o validación fallida muestran mensajes distintos, cada uno indicando si conviene reintentar, esperar, o contactar al administrador. `SummaryService` ya reintentó automáticamente antes de llegar aquí (ver `MAX_RETRIES`), así que estos mensajes asumen que ese reintento ya se agotó.
+
+**Verificación al arrancar.** Desde `main.py` (`_check_openrouter_model`), el backend consulta el catálogo de OpenRouter al arrancar y compara contra `OPENROUTER_MODEL`/`OPENROUTER_FALLBACK_MODELS` configurados, dejando un error claro en el log si alguno ya no existe. Esto se agregó después de que `inclusionai/ling-3.0-flash-fin` dejó de existir en el catálogo sin aviso, lo que hizo fallar el análisis de IA en silencio para cada llamada nueva durante varios días antes de notarse. Detalle de verificación manual y qué hacer si vuelve a pasar: ver la sección correspondiente en la documentación de configuración de la clave de OpenRouter.
+
+---
+
+## 6. Base de datos — estados de una llamada
+
+`backend/app/models/call_status.py` centraliza los valores que `call_repository.py` escribe en `calls.status` (antes estaban repetidos como strings sueltos en varios archivos, con riesgo de typo no detectado hasta tiempo de ejecución):
+
+```
+REGISTERED → PROCESSING → TRANSCRIBED → ANALYZED
+                 │                          │
+                 ▼                          ▼
+      TRANSCRIPTION_FAILED          ANALYSIS_FAILED
+```
+
+`REGISTERED` es el único estado que no tiene audio asociado todavía (la llamada se registró pero se abandonó antes de grabar) — el frontend lo trata como no recuperable, sin iniciar polling. Los estados terminales desde el punto de vista del frontend (`TERMINAL_CALL_STATUSES` en `App.jsx`) son `analyzed`, `analysis_failed` y `transcription_failed`: al llegar a cualquiera de estos, el polling se detiene.
+
+---
+
+## 7. Rate limiting
+
+`backend/app/security/rate_limit.py` — ventana deslizante (sliding window) en memoria, con una regla independiente por tipo de endpoint (`RATE_LIMIT_ANALYSIS_*`, `RATE_LIMIT_AUDIO_*`, `RATE_LIMIT_AUTH_*`, etc.), cada una con su propio diccionario y lock. Están separadas a propósito: un setter agotando su límite de reintentos de análisis no debe bloquearlo también para subir audio o iniciar sesión.
+
+La IP de cada usuario se calcula a partir de `X-Forwarded-For`, confiando solo en el rango `TRUSTED_PROXY_IPS` (ver sección 1) — sin esto, cualquier cliente podría mandar su propio `X-Forwarded-For` falso y esquivar el límite.
+
+Al exceder el límite, la respuesta `429` incluye el encabezado `Retry-After` con los segundos exactos restantes de la ventana.
+
+---
+
+## 8. Autenticación
+
+JWT (`python-jose`) + bcrypt (`passlib`). Piezas relevantes: `security/jwt.py`, `security/password.py`, `services/auth_service.py`, `routes/auth.py`.
+
+**Login (`AuthService.login`).** Busca el usuario, verifica contraseña con `verify_password`, y si todo es válido firma un JWT con `sub` (username), `user_id`, `role` y `tv` (token_version). Expira en `JWT_EXPIRE_MINUTES` (480 = 8h), o 7 días si `remember_me`.
+
+**Mitigación de timing attack.** `verify_password` corre siempre, exista o no el usuario — contra `DUMMY_PASSWORD_HASH` (un hash válido de una contraseña que nadie tiene) cuando no existe o está inactivo. Sin esto, el tiempo de respuesta de `/api/auth/login` por sí solo delata qué usernames son reales (bcrypt tarda ~200ms; un early-return no). Mismo patrón en ambos lados: no hay mensaje distinto para "usuario no existe" vs "contraseña incorrecta", solo "Credenciales inválidas".
+
+**Validación en cada request (`get_current_user`, `security/jwt.py`).** La firma del JWT solo prueba que el token es auténtico, no que sigue siendo válido *ahora* — puede durar hasta 7 días. Por eso cada request re-consulta `is_active`, `role` y `token_version` en la base de datos (un solo SELECT indexado por `user_id`, vía `UserRepository.get_auth_state`):
+
+- `role` se toma de esta consulta, no del claim del propio token — un cambio de rol aplica en el siguiente request, no hasta que expire el token viejo.
+- `token_version` debe coincidir con el de la base de datos. `update_password` (`user_repository.py`) la incrementa en cada cambio de contraseña — así, cambiar la contraseña invalida de inmediato cualquier token viejo ya emitido, sin necesidad de una lista de tokens revocados.
+- `is_active=false` corta el acceso sin esperar a que expire el token (p. ej. al desactivar una cuenta).
+
+**Autorización.** `require_admin` envuelve a `get_current_user` y además exige `role == "admin"` — usado como dependencia de FastAPI en las rutas de `routes/admin.py`.
+
+---
+
+## 9. Endpoints de la API
+
+**`routes/calls.py`** (`/api/calls`, requiere `get_current_user`):
+
+| Método y ruta | Qué hace |
+|---|---|
+| `POST /` | Crea el registro de una llamada (datos del prospecto, antes de grabar) |
+| `PUT /{id}` | Edita los datos de una llamada existente |
+| `POST /{id}/start` | Marca el momento real en que empezó la grabación |
+| `GET /` | Lista llamadas (paginado, búsqueda, filtro por estado) |
+| `GET /stats` | Estadísticas agregadas para el panel |
+| `GET /{id}` | Detalle de una llamada |
+| `POST /{id}/audio` | Sube el audio — responde de inmediato, procesa en segundo plano (ver sección 3) |
+| `POST /{id}/analysis` | Reintenta el análisis de IA sobre la transcripción ya guardada |
+| `POST /{id}/transcription/retry` | Reintenta la transcripción sobre el audio ya guardado |
+| `GET /{id}/audio/stream` | Sirve el audio para reproducirlo en el navegador |
+| `GET /{id}/audio/download` | Descarga el audio |
+| `GET /{id}/transcription/download` | Descarga la transcripción en texto plano |
+
+**Scoping por rol.** Cada handler calcula `user_id = None if current_user["role"] == "admin" else current_user["user_id"]` antes de llamar al servicio — un admin ve/opera sobre cualquier llamada (`user_id=None`), un setter solo sobre las suyas. El filtro real ocurre en `call_repository.py` (la condición `WHERE user_id = %s` se omite cuando es `None`), no en la ruta — así que un endpoint nuevo que olvide este cálculo expondría datos de otros usuarios sin que la capa de autenticación lo detecte, al venir ya autenticado.
+
+**`routes/admin.py`** (`/api/admin`, requiere `require_admin`, rol admin):
+
+| Método y ruta | Qué hace |
+|---|---|
+| `GET /test` | Verifica que el token tiene rol admin (sin efectos) |
+| `GET /users` | Lista todos los usuarios |
+| `POST /users` | Crea un usuario — `409` si el username ya existe (`UniqueViolation`) |
+| `PATCH /users/{id}/status` | Activa/desactiva un usuario |
+| `PATCH /users/{id}/password` | Resetea la contraseña de un usuario |
+
+**Protección contra auto-desactivación.** `AdminService.update_user_status` rechaza con `400` si `user_id == current_user_id and not is_active` — sin esto, un admin podría desactivar su propia cuenta y quedar sin forma de reactivarla (no hay registro público, ver `services/bootstrap.py`).
+
+---
+
+## 10. Almacenamiento de archivos
+
+Solo el **audio** se guarda como archivo (`AudioService`, `backend/app/services/audio_service.py`), en `AUDIO_STORAGE_PATH` (montado como volumen Docker — ver `docker-compose.yml`, `./storage:/app/storage`). Transcripción y análisis de IA se guardan **solo en la base de datos** (columnas `transcription`/`ai_json` en `calls`), nunca en disco — `TRANSCRIPTION_STORAGE_PATH`/`SUMMARY_STORAGE_PATH` están definidas en `docker-compose.yml` pero no las usa ningún código; son variables muertas.
+
+**Validación durante el guardado, no al final.** `AudioService.save()` lee el archivo en chunks de 1MB y valida cada uno a medida que llega (`validate_audio_chunk`), en vez de guardar todo y validar después:
+
+- **Tamaño** (`MAX_AUDIO_SIZE_BYTES = 25MB`): corta apenas se excede, no hasta terminar de recibir un archivo enorme.
+- **Firma del archivo** (`_has_expected_audio_signature`, solo en el primer chunk): compara los bytes mágicos reales (`RIFF`/`WAVE` para WAV, `\x1a\x45\xdf\xa3` para WebM, `ftyp` para M4A, etc.) contra el `Content-Type` declarado — un archivo renombrado o con tipo MIME falsificado no pasa, aunque la extensión sea la correcta.
+
+Si cualquier validación falla a medio guardado, se borra el archivo parcial (`except: ... self.delete(file_path)`) — nunca queda un archivo corrupto/truncado ocupando el nombre.
+
+**Defensa contra path traversal.** `get_stored_path()` resuelve la ruta y exige que quede dentro de `storage_path` (`path.relative_to(self.storage_path)`, lanza `404` si no) — relevante porque la ruta del archivo de cada llamada se arma a partir de datos que en algún punto vinieron del cliente (nombre del prospecto, ver `utils/filenames.py`).
+
+**Nombres de archivo.** `generate_audio_name()` combina `slugify(nombre_prospecto)` + fecha + `call_id` + un sufijo random de 8 caracteres (`uuid4()[:8]`) — el sufijo evita colisiones entre dos llamadas con el mismo prospecto el mismo minuto; `slugify()` quita acentos/ñ y cualquier caracter fuera de `[a-z0-9_]`, así que el nombre del prospecto nunca llega crudo al nombre de archivo ni a una ruta del sistema.
+
+---
+
+## 11. Panel de administración
+
+`AdminService`/`AdminRepository` (`backend/app/services/admin_service.py`, `admin_repository.py`) — gestión de usuarios (`role` es `admin` o `setter`). Sin autorregistro: la única forma de crear el primer usuario es `ensure_admin_bootstrap()` (`services/bootstrap.py`), que se corre una vez al arrancar (`main.py`, lifespan) y solo actúa si la tabla `users` está vacía — toma `ADMIN_USERNAME`/`ADMIN_PASSWORD` del `.env`, nunca sobreescribe un admin ya existente. De ahí en adelante, todo usuario nuevo se crea desde el panel (`POST /api/admin/users`), ya autenticado como admin.
+
+**`token_version` se incrementa en cada operación administrativa que afecta el acceso de un usuario** — `update_user_status` (activar/desactivar) y `update_user_password` (reset de contraseña) en `admin_repository.py`, igual que el cambio de contraseña propio (sección 8). Esto invalida de inmediato cualquier token ya emitido para ese usuario. Importante: esto aplica también al **reactivar**, no solo al desactivar — sin eso, un token emitido antes de una desactivación (robado, o de una sesión nunca cerrada) volvería a ser válido en cuanto is_active regresara a true, sin que el usuario tuviera que volver a iniciar sesión.
+
+Reglas de negocio ya cubiertas en la sección 9: no autodesactivación, y `409` al crear un username duplicado.
