@@ -5,6 +5,12 @@ from types import SimpleNamespace
 from fastapi import UploadFile
 from starlette.datastructures import Headers
 
+from app.ai.providers.openrouter_provider import (
+    OpenRouterConfigurationError,
+    OpenRouterInsufficientCreditsError,
+    OpenRouterTimeoutError,
+)
+from app.ai.validators.summary_validator import SummaryValidationError
 from app.schemas.call_schema import CallUpdate
 from app.services.call_service import CallService
 
@@ -452,3 +458,31 @@ def test_sweep_stuck_calls_retries_transcribed_and_fails_processing():
     # La 2 (processing) nunca llegó a transcribirse -> no hay nada que
     # reintentar, se marca fallida.
     assert (2, "transcription_failed") in repository.status_changes
+
+
+def test_analysis_failure_message_differs_by_cause():
+    insufficient_credits = CallService._analysis_failure_message(
+        OpenRouterInsufficientCreditsError("Se agotó el saldo de OpenRouter.")
+    )
+    timeout = CallService._analysis_failure_message(
+        OpenRouterTimeoutError("OpenRouter tardó demasiado en responder")
+    )
+    configuration = CallService._analysis_failure_message(
+        OpenRouterConfigurationError("falta OPENROUTER_API_KEY")
+    )
+    validation = CallService._analysis_failure_message(
+        SummaryValidationError("json inválido")
+    )
+    unexpected = CallService._analysis_failure_message(RuntimeError("algo nuevo"))
+
+    messages = [insufficient_credits, timeout, configuration, validation, unexpected]
+
+    # Cada causa debe mostrar un mensaje distinto, no el mismo texto
+    # genérico para todo — es justo lo que este cambio corrige.
+    assert len(set(messages)) == len(messages)
+
+    assert "saldo" in insufficient_credits
+    assert "tardó demasiado" in timeout
+    assert "administrador" in configuration and "OPENROUTER_API_KEY" in configuration
+    assert "formato esperado" in validation
+    assert "Reintenta" in unexpected

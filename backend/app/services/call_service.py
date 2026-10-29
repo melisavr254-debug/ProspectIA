@@ -7,8 +7,13 @@ from fastapi.responses import FileResponse, PlainTextResponse
 
 from app.ai.summary_service import CallSummaryInput, SummaryService
 from app.ai.providers.openrouter_provider import (
+    OpenRouterConfigurationError,
+    OpenRouterEmptyResponseError,
     OpenRouterInsufficientCreditsError,
+    OpenRouterMalformedResponseError,
     OpenRouterResponseError,
+    OpenRouterTimeoutError,
+    OpenRouterTruncatedResponseError,
 )
 from app.ai.validators.summary_validator import SummaryValidationError
 from app.models.call_status import CallStatus
@@ -481,14 +486,7 @@ class CallService:
                     "No se pudo marcar analysis_failed en la llamada %s", call_id
                 )
 
-            message = (
-                f"Audio y transcripción guardados; no se generó el análisis con IA: {exc}"
-                if isinstance(exc, OpenRouterInsufficientCreditsError)
-                else (
-                    "Audio y transcripción guardados; no fue posible generar "
-                    "el análisis con IA."
-                )
-            )
+            message = self._analysis_failure_message(exc)
 
             return SummaryResponse(
                 call_id=call_id,
@@ -518,6 +516,63 @@ class CallService:
             status=analysis_row[6],
             message="Análisis generado correctamente",
             ai_json=analysis,
+        )
+
+    @staticmethod
+    def _analysis_failure_message(exc: Exception) -> str:
+        """Turn an analysis failure into a message the user can act on.
+
+        Antes, cualquier causa (créditos agotados, timeout, respuesta
+        inválida del modelo, configuración faltante) mostraba el mismo
+        texto genérico — quien veía el error no podía saber si convenía
+        reintentar, esperar, o avisar al administrador. SummaryService ya
+        reintentó automáticamente antes de llegar aquí (ver MAX_RETRIES),
+        así que estos mensajes asumen que ese reintento automático ya se
+        agotó.
+        """
+        prefix = "Audio y transcripción guardados; "
+
+        if isinstance(exc, OpenRouterInsufficientCreditsError):
+            return f"{prefix}no se generó el análisis con IA: {exc}"
+
+        if isinstance(exc, OpenRouterConfigurationError):
+            return (
+                f"{prefix}el proveedor de IA no está configurado correctamente "
+                f"({exc}). Contacta al administrador para revisar OPENROUTER_API_KEY "
+                "y OPENROUTER_MODEL."
+            )
+
+        if isinstance(exc, OpenRouterTimeoutError):
+            return (
+                f"{prefix}el servicio de IA tardó demasiado en responder (ya se "
+                "reintentó automáticamente). Puedes reintentar el análisis en "
+                "unos minutos."
+            )
+
+        if isinstance(
+            exc,
+            (
+                OpenRouterEmptyResponseError,
+                OpenRouterMalformedResponseError,
+                OpenRouterTruncatedResponseError,
+            ),
+        ):
+            return (
+                f"{prefix}el servicio de IA devolvió una respuesta inválida o "
+                "incompleta (ya se reintentó automáticamente varias veces). "
+                "Suele resolverse solo — intenta reintentar el análisis."
+            )
+
+        if isinstance(exc, SummaryValidationError):
+            return (
+                f"{prefix}la respuesta del modelo de IA no tuvo el formato "
+                "esperado (ya se reintentó automáticamente). Reintenta el "
+                "análisis; si persiste, contacta al administrador."
+            )
+
+        return (
+            f"{prefix}no fue posible generar el análisis con IA. Reintenta en "
+            "unos minutos; si el problema persiste, contacta al administrador."
         )
 
     def get_audio_metadata(
