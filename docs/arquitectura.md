@@ -209,3 +209,43 @@ Si cualquier validación falla a medio guardado, se borra el archivo parcial (`e
 **`token_version` se incrementa en cada operación administrativa que afecta el acceso de un usuario** — `update_user_status` (activar/desactivar) y `update_user_password` (reset de contraseña) en `admin_repository.py`, igual que el cambio de contraseña propio (sección 8). Esto invalida de inmediato cualquier token ya emitido para ese usuario. Importante: esto aplica también al **reactivar**, no solo al desactivar — sin eso, un token emitido antes de una desactivación (robado, o de una sesión nunca cerrada) volvería a ser válido en cuanto is_active regresara a true, sin que el usuario tuviera que volver a iniciar sesión.
 
 Reglas de negocio ya cubiertas en la sección 9: no autodesactivación, y `409` al crear un username duplicado.
+
+---
+
+## 12. Frontend
+
+React 19 + Vite + React Router. Todo el core vive en un solo componente (`App.jsx`, ~1550 líneas) montado en varias rutas distintas (`router/AppRouter.jsx`) — no hay un árbol de componentes por ruta: `App` deriva su propia "vista" (`getViewFromPath`) a partir de `window.location.pathname`. React Router aquí decide solo *qué URL existe*, no qué se renderiza.
+
+**Estado: un único `useReducer`.** `appReducer` en `App.jsx` centraliza todo el estado de la pantalla (`currentCall`, `analysisResult`, `currentStep`, flags de polling, etc.). La mayoría de las acciones tiene una rama explícita; el reducer cae a un fallback genérico al final (`return { ...state, [action.type]: action.value }`) para sets simples de un campo — por eso en el código se ven `dispatch({ type: "isProcessing", value: false })` sin una rama `if` correspondiente: ese patrón pasa directo por el fallback.
+
+**Máquina de pasos.** `currentStep` recorre `"record" → "process" → "summary"` — grabar, procesar (subiendo/transcribiendo/analizando), ver resultado. `isHistoryView` distingue si se llegó aquí grabando una llamada nueva o revisando el historial, reusando la misma vista "summary" para ambos casos.
+
+**Polling con "generación".** Después de subir audio o reintentar transcripción/análisis, el frontend no espera la respuesta — hace polling a `GET /calls/:id` cada `POLL_INTERVAL_MS` (4s) hasta `POLL_MAX_WAIT_MS` (10 min) o hasta que el estado sea terminal (`TERMINAL_CALL_STATUSES`, sección 6). `pollGenerationRef` (un contador en un `useRef`) evita que un poll viejo pise el estado actual: cada nueva acción de polling incrementa el contador, y el loop se revisa a sí mismo contra ese valor en cada iteración — si no coincide (el usuario navegó a otra llamada, o lanzó otro reintento mientras tanto), el loop viejo simplemente se cancela sin tocar el estado.
+
+**Si el polling se agota sin resultado** (`lastKnownCallStatus`): si el último estado visto fue `transcribed`, el análisis es lo único que falta y se puede completar a mano con "Reintentar análisis" sin volver a grabar; si fue `processing` (o algo inesperado), ni la transcripción llegó a guardarse y no hay nada que reintentar del lado del servidor — hay que grabar de nuevo.
+
+**`apiFetch` centraliza el logout en 401.** (`utils/auth.js`) Envuelve `fetch` para toda petición autenticada: un 401 significa que el token expiró o fue revocado (ver `token_version`, sección 8), y en vez de que cada pantalla muestre su propio "no se pudo cargar", `apiFetch` limpia `localStorage` y redirige a `/login` en un solo lugar. Lanza un error (no cuelga la promesa) para que el `try/finally` de quien llamó corra igual — p. ej., para apagar un botón en estado "descargando...".
+
+**`ProtectedAudioPlayer`** existe porque un `<audio>` nativo no puede mandar el header `Authorization` — el componente trae el archivo con `apiFetch` y arma un object URL del blob en el navegador.
+
+**`ErrorBoundary`** envuelve la app para que un error no controlado en el render no deje una pantalla en blanco — muestra un mensaje y un botón de recargar en vez de un crash silencioso.
+
+**Mapa de componentes** (`src/components/`):
+
+| Componente | Qué hace |
+|---|---|
+| `Sidebar` | Navegación lateral |
+| `Panel` | Vista principal (estadísticas) |
+| `WorkflowPanel` | Indicador de pasos del flujo de grabación |
+| `CallQuickForm` | Formulario de datos del prospecto |
+| `AudioRecorder` | Grabación del navegador, sube el audio al terminar |
+| `AudioPreview` | Previsualización antes de confirmar |
+| `CallHistory` | Listado/búsqueda del historial |
+| `ExpandableListCard` | Tarjeta colapsable reusada en varias listas (red/green flags, etc.) |
+| `AccountSettings` | Cambio de contraseña propio |
+| `AdminUsers` | Panel de administración de usuarios (sección 11) |
+| `Login` / `LoginRoute` | Pantalla e integración de login |
+| `ProtectedAudioPlayer` | Reproductor de audio con Bearer token |
+| `ErrorBoundary` | Captura errores de render |
+
+**CSS dividido por área** (`src/styles/`, 11 archivos — antes un solo `App.css` de ~5100 líneas). El orden de los `import` en `App.jsx` importa: debe coincidir con el orden en que esas reglas vivían en el archivo original, para que la cascada resuelva igual que antes (ver comentario junto a los imports).
