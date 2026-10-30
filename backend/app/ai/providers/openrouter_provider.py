@@ -319,6 +319,7 @@ class OpenRouterProvider:
             "resumen_general": {"type": "string"},
             "proxima_accion_sugerida": {"type": "string"},
             "resumen_para_crm": {"type": "string"},
+            "notas_seguimiento": string_array,
         }
 
         return {
@@ -336,6 +337,7 @@ class OpenRouterProvider:
                         "resumen_general",
                         "proxima_accion_sugerida",
                         "resumen_para_crm",
+                        "notas_seguimiento",
                     ],
                     "additionalProperties": False,
                 }

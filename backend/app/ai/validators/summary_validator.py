@@ -76,6 +76,7 @@ class SummaryValidator:
         payload = self._parse(analysis)
         payload = _repair_percent_encoded_text(payload)
         self._normalize_non_evaluable_placeholders(payload)
+        self._normalize_notas_seguimiento(payload)
         self._normalize_crm_summary(payload)
 
         diagnosis = self._require_mapping(payload, "diagnostico_prospecto")
@@ -138,6 +139,24 @@ class SummaryValidator:
 
         if has_only_zero_score_placeholders:
             payload["preguntas_evaluadas"] = []
+
+    @staticmethod
+    def _normalize_notas_seguimiento(payload: dict[str, Any]) -> None:
+        """Keep only non-empty follow-up notes, defaulting to an empty list.
+
+        This field is new and optional from the model's point of view (some
+        OpenRouter-backed models may still omit it despite the schema), so
+        it's normalized rather than required like the scoring fields — a
+        missing or malformed value just means no notes, not an invalid
+        analysis.
+        """
+        raw = payload.get("notas_seguimiento")
+        if not isinstance(raw, list):
+            payload["notas_seguimiento"] = []
+            return
+        payload["notas_seguimiento"] = [
+            item.strip() for item in raw if isinstance(item, str) and item.strip()
+        ]
 
     @staticmethod
     def _parse(analysis: str | Mapping[str, Any]) -> dict[str, Any]:
@@ -307,6 +326,7 @@ class SummaryValidator:
         if not is_evaluable:
             motive = cls._text_or_placeholder(diagnosis.get("motivo_no_evaluable"), "No se especificó el motivo.")
             lines.extend(["", "DIAGNÓSTICO DEL PROSPECTO", f"{cls._text_or_placeholder(diagnosis.get('diagnostico'), 'Información insuficiente – Llamada no evaluable')}", f"Motivo: {motive}"])
+            cls._append_notas_seguimiento(lines, payload)
             return "\n".join(lines)
 
         total = diagnosis.get("puntuacion_total")
@@ -413,7 +433,18 @@ class SummaryValidator:
         else:
             lines.extend(["", "PRÓXIMA ACCIÓN SUGERIDA", "Agendar una reunión de seguimiento para cuantificar inversión, nivel de decisión y cronograma de implementación."])
 
+        cls._append_notas_seguimiento(lines, payload)
+
         return "\n".join(lines)
+
+    @staticmethod
+    def _append_notas_seguimiento(lines: list[str], payload: Mapping[str, Any]) -> None:
+        """Add the follow-up-notes section, omitted entirely when there's nothing to say."""
+        notas = payload.get("notas_seguimiento")
+        if not isinstance(notas, list) or not notas:
+            return
+        lines.extend(["", "NOTAS PARA SIGUIENTE CONTACTO"])
+        lines.extend(f"- {nota}" for nota in notas if isinstance(nota, str) and nota.strip())
 
     @staticmethod
     def _require_mapping(payload: Mapping[str, Any], field: str) -> Mapping[str, Any]:

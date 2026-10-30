@@ -193,6 +193,7 @@ class SummaryService:
                 "resumen_general": "",
                 "proxima_accion_sugerida": "",
                 "resumen_para_crm": "",
+                "notas_seguimiento": [],
             },
             ensure_ascii=False,
         )

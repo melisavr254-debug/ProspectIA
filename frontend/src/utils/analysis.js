@@ -95,6 +95,9 @@ const diagnosisLabel = !isEvaluable
   };
   const crmSummaryText = normalizeCrm(rawCrm);
   const nextActionText = aiJson.proxima_accion?.trim() || aiJson.proxima_accion_sugerida?.trim() || "";
+  const followUpNotes = Array.isArray(aiJson.notas_seguimiento)
+    ? aiJson.notas_seguimiento.filter((nota) => typeof nota === "string" && nota.trim())
+    : [];
   const evaluatedQuestions = Array.isArray(aiJson.preguntas_evaluadas) ? aiJson.preguntas_evaluadas : [];
   const filterScores = FILTER_DEFINITIONS.map((filterName) => {
     const source = Array.isArray(aiJson.puntuacion_por_filtro)
@@ -125,6 +128,7 @@ const diagnosisLabel = !isEvaluable
     summaryGeneralText,
     crmSummaryText,
     nextActionText,
+    followUpNotes,
     executiveSummaryText,
     evaluatedQuestions,
     filterScores,

@@ -407,6 +407,131 @@ class SummaryValidatorTests(unittest.TestCase):
 
         self.assertEqual(result["resumen_para_crm"], single_copy)
 
+    def test_validate_defaults_missing_notas_seguimiento_to_empty_list(self) -> None:
+        payload = {
+            "diagnostico_prospecto": {
+                "llamada_evaluable": False,
+                "motivo_no_evaluable": "Llamada de prueba, sin contenido comercial.",
+                "puntuacion_total": 0,
+                "diagnostico": "Información insuficiente – Llamada no evaluable",
+                "green_flags": [],
+                "red_flags": [],
+                "preguntas_no_realizadas": [],
+                "informacion_insuficiente": [],
+            },
+            "puntuacion_por_filtro": [],
+            "preguntas_evaluadas": [],
+            "resumen_para_crm": "",
+            "resumen_general": "",
+            "proxima_accion_sugerida": "",
+        }
+
+        result = SummaryValidator().validate(payload)
+
+        self.assertEqual(result["notas_seguimiento"], [])
+        self.assertNotIn("NOTAS PARA SIGUIENTE CONTACTO", result["resumen_para_crm"])
+
+    def test_validate_discards_non_string_notas_seguimiento_entries(self) -> None:
+        payload = {
+            "diagnostico_prospecto": {
+                "llamada_evaluable": False,
+                "motivo_no_evaluable": "Llamada de prueba, sin contenido comercial.",
+                "puntuacion_total": 0,
+                "diagnostico": "Información insuficiente – Llamada no evaluable",
+                "green_flags": [],
+                "red_flags": [],
+                "preguntas_no_realizadas": [],
+                "informacion_insuficiente": [],
+            },
+            "puntuacion_por_filtro": [],
+            "preguntas_evaluadas": [],
+            "resumen_para_crm": "",
+            "resumen_general": "",
+            "proxima_accion_sugerida": "",
+            "notas_seguimiento": ["Estará de viaje hasta el 15 de noviembre.", "", 42, None],
+        }
+
+        result = SummaryValidator().validate(payload)
+
+        self.assertEqual(
+            result["notas_seguimiento"], ["Estará de viaje hasta el 15 de noviembre."]
+        )
+        self.assertIn("NOTAS PARA SIGUIENTE CONTACTO", result["resumen_para_crm"])
+        self.assertIn(
+            "- Estará de viaje hasta el 15 de noviembre.", result["resumen_para_crm"]
+        )
+
+    def test_validate_includes_follow_up_notes_in_evaluable_crm_summary(self) -> None:
+        questions = []
+        for code in [f"{group}.{question}" for group in range(1, 4) for question in range(1, 6)]:
+            questions.append(
+                {
+                    "codigo_pregunta": code,
+                    "filtro": "Problema" if code.startswith("1.") else "Preparación" if code.startswith("2.") else "Personalidad",
+                    "pregunta": f"Pregunta {code}",
+                    "clasificacion": "Green Flag",
+                    "evidencia": "Se mencionó en la llamada",
+                    "justificacion": "Justificación de prueba",
+                    "puntuacion": 1,
+                }
+            )
+
+        payload = {
+            "datos_identificacion": {
+                "fecha_llamada": "25/08/2026",
+                "hora_inicio": "17:40",
+                "duracion_aproximada": "07:22",
+                "setter": "admin",
+                "prospecto": "Abimelec",
+                "empresa": "N/A",
+                "telefono": "+522331191530",
+            },
+            "diagnostico_prospecto": {
+                "llamada_evaluable": True,
+                "motivo_no_evaluable": "",
+                "puntuacion_total": 15,
+                "total_preguntas": 15,
+                "diagnostico": "Cliente Ideal",
+                "interpretacion": "",
+                "green_flags": [q["codigo_pregunta"] for q in questions],
+                "red_flags": [],
+                "preguntas_no_realizadas": [],
+                "informacion_insuficiente": [],
+            },
+            "puntuacion_por_filtro": [
+                {"filtro": "Problema", "green_flags": 5, "total_preguntas": 5},
+                {"filtro": "Preparación", "green_flags": 5, "total_preguntas": 5},
+                {"filtro": "Personalidad", "green_flags": 5, "total_preguntas": 5},
+            ],
+            "preguntas_evaluadas": questions,
+            "calificacion_setter": {
+                "preguntas_realizadas": 15,
+                "preguntas_no_realizadas": 0,
+                "preguntas_abordadas_parcialmente": 0,
+                "porcentaje_cobertura": 100,
+                "preguntas_importantes_no_cubiertas": [],
+                "observaciones": "",
+                "recomendaciones": [],
+            },
+            "resumen_general": "Resumen ejecutivo de prueba.",
+            "resumen_ejecutivo": "Resumen ejecutivo de prueba.",
+            "proxima_accion_sugerida": "Agendar seguimiento.",
+            "proxima_accion": "Agendar seguimiento.",
+            "resumen_para_crm": "",
+            "notas_seguimiento": ["Pidió que lo contactemos después del 10, está de viaje."],
+        }
+
+        result = SummaryValidator().validate(payload)
+
+        crm = result["resumen_para_crm"]
+        self.assertIn("NOTAS PARA SIGUIENTE CONTACTO", crm)
+        self.assertIn("- Pidió que lo contactemos después del 10, está de viaje.", crm)
+        # La sección va después de PRÓXIMA ACCIÓN SUGERIDA, no antes.
+        self.assertGreater(
+            crm.index("NOTAS PARA SIGUIENTE CONTACTO"),
+            crm.index("PRÓXIMA ACCIÓN SUGERIDA"),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -644,6 +644,26 @@
   margin-bottom: 10px;
 }
 
+.follow-up-notes-card {
+  padding: 18px 20px;
+  border-radius: 18px;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+}
+
+.follow-up-notes-label {
+  font-weight: 700;
+  margin-bottom: 10px;
+  color: #0c4a6e;
+}
+
+.follow-up-notes-card ul {
+  margin: 0;
+  padding-left: 20px;
+  color: #334155;
+  line-height: 1.6;
+}
+
 .diagnosis-block {
   display: flex;
   align-items: center;

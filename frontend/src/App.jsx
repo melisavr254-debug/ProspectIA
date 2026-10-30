@@ -414,6 +414,8 @@ const handleNewCall = () => {
       crmSummaryBase,
       executiveSummaryText && `RESUMEN GENERAL\n${executiveSummaryText}`,
       nextActionText && `PRÓXIMA ACCIÓN SUGERIDA\n${nextActionText}`,
+      followUpNotes.length > 0 &&
+        `NOTAS PARA SIGUIENTE CONTACTO\n${followUpNotes.map((nota) => `- ${nota}`).join("\n")}`,
     ]
       .filter(Boolean)
       .join("\n\n");
@@ -833,6 +835,7 @@ useEffect(() => {
     summaryGeneralText,
     crmSummaryText,
     nextActionText,
+    followUpNotes,
     executiveSummaryText,
     evaluatedQuestions,
     filterScores,
@@ -1269,6 +1272,20 @@ useEffect(() => {
                               <span>Motivo</span>
                               <p>{motivoNoEvaluable}</p>
                             </div>
+
+                            {followUpNotes.length > 0 && (
+                              <div className="follow-up-notes-card">
+                                <div className="follow-up-notes-label">
+                                  Notas para el siguiente contacto
+                                </div>
+
+                                <ul>
+                                  {followUpNotes.map((nota, index) => (
+                                    <li key={index}>{nota}</li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
                           </div>
                         ) : (
                           <>
@@ -1476,6 +1493,20 @@ useEffect(() => {
                             </div>
 
                             <p>{nextActionText}</p>
+                          </div>
+                        )}
+
+                        {followUpNotes.length > 0 && (
+                          <div className="follow-up-notes-card">
+                            <div className="follow-up-notes-label">
+                              Notas para el siguiente contacto
+                            </div>
+
+                            <ul>
+                              {followUpNotes.map((nota, index) => (
+                                <li key={index}>{nota}</li>
+                              ))}
+                            </ul>
                           </div>
                         )}
 
