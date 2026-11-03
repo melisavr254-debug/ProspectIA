@@ -1496,7 +1496,7 @@ useEffect(() => {
                           </div>
                         )}
 
-                        {followUpNotes.length > 0 && (
+                        {isEvaluable && followUpNotes.length > 0 && (
                           <div className="follow-up-notes-card">
                             <div className="follow-up-notes-label">
                               Notas para el siguiente contacto

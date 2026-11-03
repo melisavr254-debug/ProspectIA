@@ -71,6 +71,10 @@
   margin-top: 0;
 }
 
+.non-evaluable-result .follow-up-notes-card {
+  margin-top: 1.5rem;
+}
+
 .summary-overview {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(220px, 0.85fr);
