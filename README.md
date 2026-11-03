@@ -13,6 +13,10 @@
 * Autenticación por usuario (roles `setter` y `admin`) y panel de administración de usuarios.
 * Límite de solicitudes (rate limiting) por IP y por token en toda la API.
 
+## Documentación
+
+Este README cubre instalación, configuración y despliegue. Para entender cómo está construido el sistema por dentro (capas del backend, procesamiento en segundo plano, proveedor de IA, estados de una llamada, autenticación, frontend) ver **[docs/arquitectura.md](docs/arquitectura.md)** — la documentación técnica del producto, pensada para quien va a dar mantenimiento o extender el código, no solo desplegarlo.
+
 ## Tecnologías
 
 * **Frontend:** React + Vite

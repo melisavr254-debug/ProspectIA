@@ -71,8 +71,34 @@
   margin-top: 0;
 }
 
-.non-evaluable-result .follow-up-notes-card {
-  margin-top: 1.5rem;
+.non-evaluable-result {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.non-evaluable-badge {
+  display: inline-block;
+  width: fit-content;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.non-evaluable-result h2 {
+  margin: 0;
+  color: #1e293b;
+}
+
+.non-evaluable-description {
+  margin: 0;
+  color: #475569;
+  line-height: 1.6;
 }
 
 .summary-overview {
