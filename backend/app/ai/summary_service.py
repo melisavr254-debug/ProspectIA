@@ -10,8 +10,10 @@ from app.ai.providers.openrouter_provider import (
     OpenRouterProvider,
     OpenRouterResponseError,
 )
+from app.ai.qualification_config import QualificationRubric
 from app.ai.validators.summary_validator import SummaryValidationError, SummaryValidator
 from app.config import MIN_TRANSCRIPTION_WORDS
+from app.services.qualification_config_service import QualificationConfigService
 from app.utils.logger import logger
 
 
@@ -47,14 +49,28 @@ class SummaryService:
     def __init__(
         self,
         prompt_builder: PromptBuilder | None = None,
-        provider: OpenRouterProvider | None = None,
-        validator: SummaryValidator | None = None,
+        provider_factory=None,
+        validator_factory=None,
+        config_service: QualificationConfigService | None = None,
     ):
         self.prompt_builder = prompt_builder or PromptBuilder()
-        self.provider = provider or OpenRouterProvider()
-        self.validator = validator or SummaryValidator()
+        # Fábricas, no instancias fijas: SummaryService vive como
+        # singleton por el resto de la vida del proceso (ver
+        # routes/calls.py), así que el proveedor y el validador no pueden
+        # quedar construidos una sola vez con el rubric de ese momento —
+        # se reconstruyen frescos en cada analyze(), con el rubric vigente
+        # en ese instante, para que un cambio guardado en el panel de
+        # admin surta efecto en la siguiente llamada sin reiniciar nada.
+        self._provider_factory = provider_factory or OpenRouterProvider
+        self._validator_factory = validator_factory or SummaryValidator
+        self.config_service = config_service or QualificationConfigService()
 
-    def build_prompt(self, call: CallSummaryInput, transcription: str | None) -> str:
+    def build_prompt(
+        self,
+        call: CallSummaryInput,
+        transcription: str | None,
+        prompt_text: str | None = None,
+    ) -> str:
         """Return the final prompt for one call and its transcription."""
         return self.prompt_builder.build(
             setter_name=call.setter_name,
@@ -64,6 +80,7 @@ class SummaryService:
             call_datetime=call.call_datetime,
             duration=call.duration,
             transcription=transcription,
+            prompt_text=prompt_text,
         )
 
     def analyze(
@@ -71,6 +88,8 @@ class SummaryService:
         call: CallSummaryInput,
         transcription: str | None,
     ) -> dict[str, Any]:
+        prompt_text, rubric = self.config_service.get_rubric_for_analysis()
+        validator = self._validator_factory(rubric=rubric)
 
         word_count = len((transcription or "").split())
         if word_count < MIN_TRANSCRIPTION_WORDS:
@@ -80,16 +99,17 @@ class SummaryService:
                 word_count,
                 MIN_TRANSCRIPTION_WORDS,
             )
-            return self.validator.validate(
-                self._build_too_short_response(call, word_count)
+            return validator.validate(
+                self._build_too_short_response(call, word_count, rubric)
             )
 
-        prompt = self.build_prompt(call, transcription)
+        prompt = self.build_prompt(call, transcription, prompt_text=prompt_text)
+        provider = self._provider_factory(rubric=rubric)
 
         last_error: Exception | None = None
         for attempt in range(1, self.MAX_RETRIES + 2):
             try:
-                response = self.provider.analyze(prompt)
+                response = provider.analyze(prompt)
             except OpenRouterResponseError as exc:
                 if isinstance(exc, OpenRouterInsufficientCreditsError):
                     # Retrying an empty wallet changes nothing — surface it
@@ -114,7 +134,7 @@ class SummaryService:
             )
 
             try:
-                return self.validator.validate(response)
+                return validator.validate(response)
             except SummaryValidationError as exc:
                 last_error = exc
                 logger.warning(
@@ -131,7 +151,9 @@ class SummaryService:
         raise last_error
 
     @staticmethod
-    def _build_too_short_response(call: CallSummaryInput, word_count: int) -> str:
+    def _build_too_short_response(
+        call: CallSummaryInput, word_count: int, rubric: QualificationRubric
+    ) -> str:
         """Build a synthetic "no evaluable" analysis without calling the AI.
 
         Shaped exactly like a real model response so it flows through the
@@ -171,7 +193,7 @@ class SummaryService:
                         "real (llamada de prueba, error de grabación, o similar)."
                     ),
                     "puntuacion_total": 0,
-                    "total_preguntas": 15,
+                    "total_preguntas": rubric.total_questions,
                     "diagnostico": "Información insuficiente – Llamada no evaluable",
                     "interpretacion": "",
                     "green_flags": [],

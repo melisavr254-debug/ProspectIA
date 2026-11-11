@@ -11,6 +11,7 @@ from app.database.connection import test_database_connection
 from app.routes.calls import router as calls_router, get_call_service
 from app.routes.auth import router as auth_router
 from app.routes.admin import router as admin_router
+from app.routes.qualification_config import router as qualification_config_router
 from app.security.rate_limit import RateLimitMiddleware
 from app.services.bootstrap import ensure_admin_bootstrap
 from app.utils.logger import logger
@@ -109,6 +110,7 @@ app.add_middleware(RateLimitMiddleware)
 app.include_router(calls_router)
 app.include_router(auth_router)
 app.include_router(admin_router)
+app.include_router(qualification_config_router)
 
 @app.get("/")
 def root():

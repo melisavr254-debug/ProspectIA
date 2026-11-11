@@ -13,6 +13,7 @@ function AppRouter() {
       <Route path="/history/:callId" element={<App />} />
       <Route path="/settings" element={<App />} />
       <Route path="/admin-users" element={<App />} />
+      <Route path="/qualification-config" element={<App />} />
 
       <Route path="/" element={<Navigate to="/panel" replace />} />
 

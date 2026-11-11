@@ -6,7 +6,7 @@ from typing import Any
 
 import httpx
 
-from app.ai.rubric import ALLOWED_CLASSIFICATIONS, FILTER_ORDER
+from app.ai.qualification_config import ALLOWED_CLASSIFICATIONS, DEFAULT_RUBRIC, QualificationRubric
 from app.config import (
     OPENROUTER_API_KEY,
     OPENROUTER_FALLBACK_MODELS,
@@ -98,6 +98,7 @@ class OpenRouterProvider:
         base_url: str = OPENROUTER_URL,
         timeout: int | float = OPENROUTER_TIMEOUT,
         client: httpx.Client | None = None,
+        rubric: QualificationRubric | None = None,
     ):
         self.api_key = api_key if api_key is not None else OPENROUTER_API_KEY
         self.model = model if model is not None else OPENROUTER_MODEL
@@ -107,6 +108,13 @@ class OpenRouterProvider:
         self.endpoint = f"{base_url.rstrip('/')}/chat/completions"
         self.timeout = timeout
         self._client = client
+        # Igual que SummaryValidator: el rubric (filtros/preguntas) se pasa
+        # en vez de quedar fijo, porque este objeto se reconstruye por
+        # análisis (ver SummaryService.analyze) en vez de vivir como
+        # singleton de todo el proceso — así un cambio guardado en el
+        # panel de admin surte efecto en la siguiente llamada, no hasta
+        # reiniciar el backend.
+        self.rubric = rubric or DEFAULT_RUBRIC
 
     def analyze(self, prompt: str) -> str:
         """Send one prompt to OpenRouter and return the raw analysis text.
@@ -195,8 +203,7 @@ class OpenRouterProvider:
             "reasoning": {"exclude": True},
         }
 
-    @staticmethod
-    def _analysis_schema() -> dict[str, Any]:
+    def _analysis_schema(self) -> dict[str, Any]:
         """Return the function-argument schema for one call analysis.
 
         A generic ``object`` made the model produce ``{}`` as tool arguments.
@@ -204,13 +211,20 @@ class OpenRouterProvider:
         the model and prevents an empty function invocation from being a valid
         response.
         """
+        max_questions = self.rubric.total_questions
         string_array = {"type": "array", "items": {"type": "string"}}
         filter_score = {
             "type": "object",
             "properties": {
-                "filtro": {"type": "string", "enum": list(FILTER_ORDER)},
-                "green_flags": {"type": "integer", "minimum": 0, "maximum": 5},
-                "total_preguntas": {"type": "integer", "minimum": 0, "maximum": 5},
+                "filtro": {"type": "string", "enum": list(self.rubric.filter_order)},
+                # El máximo por filtro varía de filtro a filtro una vez que
+                # el rubric es editable (ver qualification_config.py), y un
+                # JSON Schema no puede expresar "depende de qué filtro es"
+                # en esta misma propiedad compartida — se usa el máximo
+                # total como cota segura; SummaryValidator sigue aplicando
+                # el límite real por filtro del lado del servidor.
+                "green_flags": {"type": "integer", "minimum": 0, "maximum": max_questions},
+                "total_preguntas": {"type": "integer", "minimum": 0, "maximum": max_questions},
             },
             "required": ["filtro", "green_flags", "total_preguntas"],
             "additionalProperties": False,
@@ -219,7 +233,7 @@ class OpenRouterProvider:
             "type": "object",
             "properties": {
                 "codigo_pregunta": {"type": "string"},
-                "filtro": {"type": "string", "enum": list(FILTER_ORDER)},
+                "filtro": {"type": "string", "enum": list(self.rubric.filter_order)},
                 "pregunta": {"type": "string"},
                 "clasificacion": {
                     "type": "string",
@@ -269,8 +283,8 @@ class OpenRouterProvider:
                 "properties": {
                     "llamada_evaluable": {"type": "boolean"},
                     "motivo_no_evaluable": {"type": "string"},
-                    "puntuacion_total": {"type": "integer", "minimum": 0, "maximum": 15},
-                    "total_preguntas": {"type": "integer", "minimum": 0, "maximum": 15},
+                    "puntuacion_total": {"type": "integer", "minimum": 0, "maximum": max_questions},
+                    "total_preguntas": {"type": "integer", "minimum": 0, "maximum": max_questions},
                     "diagnostico": {"type": "string"},
                     "interpretacion": {"type": "string"},
                     "green_flags": string_array,
@@ -297,9 +311,9 @@ class OpenRouterProvider:
             "calificacion_setter": {
                 "type": "object",
                 "properties": {
-                    "preguntas_realizadas": {"type": "integer", "minimum": 0, "maximum": 15},
-                    "preguntas_no_realizadas": {"type": "integer", "minimum": 0, "maximum": 15},
-                    "preguntas_abordadas_parcialmente": {"type": "integer", "minimum": 0, "maximum": 15},
+                    "preguntas_realizadas": {"type": "integer", "minimum": 0, "maximum": max_questions},
+                    "preguntas_no_realizadas": {"type": "integer", "minimum": 0, "maximum": max_questions},
+                    "preguntas_abordadas_parcialmente": {"type": "integer", "minimum": 0, "maximum": max_questions},
                     "porcentaje_cobertura": {"type": "number", "minimum": 0, "maximum": 100},
                     "preguntas_importantes_no_cubiertas": string_array,
                     "observaciones": {"type": "string"},

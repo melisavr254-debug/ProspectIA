@@ -6,7 +6,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from app.ai.qualification_config import DEFAULT_RUBRIC, DiagnosisTier, QualificationRubric, RubricFilter
 from app.ai.validators.summary_validator import SummaryValidator
+
+
+def _custom_rubric(filters, tiers):
+    """Build a QualificationRubric from plain (name, count) / (label, min, max) tuples."""
+    return QualificationRubric(
+        filters=tuple(RubricFilter(nombre=name, num_preguntas=count) for name, count in filters),
+        diagnosis_tiers=tuple(
+            DiagnosisTier(etiqueta=label, min=lo, max=hi) for label, lo, hi in tiers
+        ),
+    )
 
 
 class SummaryValidatorTests(unittest.TestCase):
@@ -531,6 +542,167 @@ class SummaryValidatorTests(unittest.TestCase):
             crm.index("NOTAS PARA SIGUIENTE CONTACTO"),
             crm.index("PRÓXIMA ACCIÓN SUGERIDA"),
         )
+
+
+    def test_validate_uses_default_rubric_when_none_is_given(self) -> None:
+        # Regresión explícita: SummaryValidator() sin argumentos debe
+        # comportarse exactamente como antes de que el rubric fuera
+        # configurable (3 filtros x 5 preguntas, escala 13-15/10-12/7-9/0-6).
+        validator = SummaryValidator()
+        self.assertEqual(validator.rubric, DEFAULT_RUBRIC)
+        self.assertEqual(validator.rubric.total_questions, 15)
+        self.assertEqual(validator.rubric.diagnosis_for(15), "Cliente Ideal")
+        self.assertEqual(validator.rubric.diagnosis_for(0), "No es Fit")
+
+    def test_validate_accepts_a_custom_three_question_single_filter_rubric(self) -> None:
+        # El caso real: el equipo de ventas cambió su filtro a 3 preguntas.
+        rubric = _custom_rubric(
+            filters=[("Calificación", 3)],
+            tiers=[("Cliente Ideal", 2, 3), ("No es Fit", 0, 1)],
+        )
+        questions = [
+            {
+                "codigo_pregunta": code,
+                "filtro": "Calificación",
+                "pregunta": f"Pregunta {code}",
+                "clasificacion": "Green Flag" if code != "1.3" else "Red Flag",
+                "evidencia": "Se mencionó en la llamada",
+                "justificacion": "Justificación de prueba",
+                "puntuacion": 1,
+            }
+            for code in ("1.1", "1.2", "1.3")
+        ]
+        payload = {
+            "datos_identificacion": {
+                "fecha_llamada": "01/11/2026",
+                "hora_inicio": "10:00",
+                "duracion_aproximada": "05:00",
+                "setter": "admin",
+                "prospecto": "Prueba",
+                "empresa": "N/A",
+                "telefono": "+5215512345678",
+            },
+            "diagnostico_prospecto": {
+                "llamada_evaluable": True,
+                "motivo_no_evaluable": "",
+                "puntuacion_total": 0,
+                "total_preguntas": 3,
+                "diagnostico": "Placeholder",
+                "interpretacion": "",
+                "green_flags": [],
+                "red_flags": [],
+                "preguntas_no_realizadas": [],
+                "informacion_insuficiente": [],
+            },
+            "puntuacion_por_filtro": [],
+            "preguntas_evaluadas": questions,
+            "calificacion_setter": {
+                "preguntas_realizadas": 3,
+                "preguntas_no_realizadas": 0,
+                "preguntas_abordadas_parcialmente": 0,
+                "porcentaje_cobertura": 100,
+                "preguntas_importantes_no_cubiertas": [],
+                "observaciones": "",
+                "recomendaciones": [],
+            },
+            "resumen_general": "Resumen de prueba.",
+            "resumen_ejecutivo": "Resumen de prueba.",
+            "proxima_accion_sugerida": "Agendar seguimiento.",
+            "proxima_accion": "Agendar seguimiento.",
+            "resumen_para_crm": "",
+        }
+
+        result = SummaryValidator(rubric=rubric).validate(payload)
+
+        self.assertEqual(result["diagnostico_prospecto"]["puntuacion_total"], 2)
+        self.assertEqual(result["diagnostico_prospecto"]["diagnostico"], "Cliente Ideal")
+        self.assertEqual(
+            result["puntuacion_por_filtro"],
+            [{"filtro": "Calificación", "green_flags": 2, "total_preguntas": 3}],
+        )
+
+    def test_validate_non_evaluable_checks_filter_count_against_custom_rubric(self) -> None:
+        rubric = _custom_rubric(
+            filters=[("Problema", 2), ("Decisión", 1)],
+            tiers=[("Cliente Ideal", 2, 3), ("No es Fit", 0, 1)],
+        )
+        payload = {
+            "diagnostico_prospecto": {
+                "llamada_evaluable": False,
+                "motivo_no_evaluable": "Llamada de prueba, sin contenido comercial.",
+                "puntuacion_total": 0,
+                "diagnostico": "Información insuficiente – Llamada no evaluable",
+                "green_flags": [],
+                "red_flags": [],
+                "preguntas_no_realizadas": [],
+                "informacion_insuficiente": [],
+            },
+            # Tres filtros (shape del rubric viejo) en vez de los dos del
+            # rubric custom de esta prueba — debe rechazarse.
+            "puntuacion_por_filtro": [
+                {"filtro": "Problema", "green_flags": 0, "total_preguntas": 2},
+                {"filtro": "Preparación", "green_flags": 0, "total_preguntas": 5},
+                {"filtro": "Personalidad", "green_flags": 0, "total_preguntas": 5},
+            ],
+            "preguntas_evaluadas": [],
+            "resumen_para_crm": "",
+            "resumen_general": "",
+            "proxima_accion_sugerida": "",
+        }
+
+        with self.assertRaises(Exception):
+            SummaryValidator(rubric=rubric).validate(payload)
+
+    def test_validate_rebuilds_puntuacion_por_filtro_with_uneven_filter_sizes(self) -> None:
+        rubric = _custom_rubric(
+            filters=[("Problema", 2), ("Decisión", 4)],
+            tiers=[("Cliente Ideal", 4, 6), ("No es Fit", 0, 3)],
+        )
+        questions = [
+            {
+                "codigo_pregunta": code,
+                "filtro": "Problema" if code.startswith("1.") else "Decisión",
+                "pregunta": f"Pregunta {code}",
+                "clasificacion": "Green Flag",
+                "evidencia": "Se mencionó en la llamada",
+                "justificacion": "Justificación de prueba",
+                "puntuacion": 1,
+            }
+            for code in ("1.1", "1.2", "2.1", "2.2", "2.3", "2.4")
+        ]
+        payload = {
+            "datos_identificacion": {
+                "fecha_llamada": "01/11/2026", "hora_inicio": "10:00",
+                "duracion_aproximada": "05:00", "setter": "admin",
+                "prospecto": "Prueba", "empresa": "N/A", "telefono": "+5215512345678",
+            },
+            "diagnostico_prospecto": {
+                "llamada_evaluable": True, "motivo_no_evaluable": "",
+                "puntuacion_total": 0, "total_preguntas": 6, "diagnostico": "Placeholder",
+                "interpretacion": "", "green_flags": [], "red_flags": [],
+                "preguntas_no_realizadas": [], "informacion_insuficiente": [],
+            },
+            "puntuacion_por_filtro": [],
+            "preguntas_evaluadas": questions,
+            "calificacion_setter": {
+                "preguntas_realizadas": 6, "preguntas_no_realizadas": 0,
+                "preguntas_abordadas_parcialmente": 0, "porcentaje_cobertura": 100,
+                "preguntas_importantes_no_cubiertas": [], "observaciones": "",
+                "recomendaciones": [],
+            },
+            "resumen_general": "Resumen de prueba.",
+            "resumen_ejecutivo": "Resumen de prueba.",
+            "proxima_accion_sugerida": "Agendar seguimiento.",
+            "proxima_accion": "Agendar seguimiento.",
+            "resumen_para_crm": "",
+        }
+
+        result = SummaryValidator(rubric=rubric).validate(payload)
+
+        filter_scores = {item["filtro"]: item for item in result["puntuacion_por_filtro"]}
+        self.assertEqual(filter_scores["Problema"]["total_preguntas"], 2)
+        self.assertEqual(filter_scores["Decisión"]["total_preguntas"], 4)
+        self.assertEqual(result["diagnostico_prospecto"]["diagnostico"], "Cliente Ideal")
 
 
 if __name__ == "__main__":

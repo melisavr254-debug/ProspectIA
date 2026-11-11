@@ -30,8 +30,16 @@ class PromptBuilder:
         call_datetime: datetime | None,
         duration: str | None,
         transcription: str | None,
+        prompt_text: str | None = None,
     ) -> str:
-        """Return a complete prompt with only known template tokens replaced."""
+        """Return a complete prompt with only known template tokens replaced.
+
+        ``prompt_text`` is the live rubric prompt from
+        QualificationConfigService (editable without a deploy) — production
+        always passes it. When omitted (tests, or the defensive fallback if
+        the config row were ever missing), falls back to reading
+        PROMPT_IA.md from disk, same as before this became configurable.
+        """
         values = {
             "nombre_setter": self._display(setter_name),
             "nombre_prospecto": self._display(prospect_name),
@@ -44,9 +52,10 @@ class PromptBuilder:
                 self._display(transcription, fallback="Transcripción no disponible.")
             ),
         }
+        raw_prompt = prompt_text if prompt_text is not None else self._read_text(self.prompt_path)
         prompt = self._PLACEHOLDER_PATTERN.sub(
             lambda match: values[match.group(1)],
-            self._read_text(self.prompt_path),
+            raw_prompt,
         )
         context = self._read_text(self.context_path)
         return f"{context.strip()}\n\n---\n\n{prompt.strip()}\n"

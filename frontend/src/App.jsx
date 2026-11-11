@@ -9,6 +9,7 @@ import AudioPreview from "./components/AudioPreview";
 import CallHistory from "./components/CallHistory";
 import ExpandableListCard from "./components/ExpandableListCard";
 import AccountSettings from "./components/AccountSettings";import AdminUsers from "./components/AdminUsers";
+import QualificationConfig from "./components/QualificationConfig";
 import { API_URL } from "./config/api";
 import { PLACEHOLDER_PROSPECT_NAME, PLACEHOLDER_PHONE } from "./config/callPlaceholders";
 import {apiFetch,getToken,isAuthenticated,logout,getUsername,getRole,} from "./utils/auth";
@@ -46,6 +47,9 @@ const getViewFromPath = (pathname) => {
 
     case "/admin-users":
       return "admin-users";
+
+    case "/qualification-config":
+      return "qualification-config";
 
     default:
       if (pathname.startsWith("/history/")) {
@@ -258,6 +262,7 @@ const navigateTo = (view, { replace = false } = {}) => {
     history: "/history",
     settings: "/settings",
     "admin-users": "/admin-users",
+    "qualification-config": "/qualification-config",
     "new-call": "/new-call",
   };
 
@@ -977,11 +982,18 @@ useEffect(() => {
             {activeView === "settings" && (
               <AccountSettings
                 onManageUsers={() => navigateTo("admin-users")}
+                onManageQualificationConfig={() => navigateTo("qualification-config")}
               />
             )}
 
             {activeView === "admin-users" && isAdmin && (
               <AdminUsers
+                onBack={() => navigateTo("settings")}
+              />
+            )}
+
+            {activeView === "qualification-config" && isAdmin && (
+              <QualificationConfig
                 onBack={() => navigateTo("settings")}
               />
             )}
@@ -1314,7 +1326,7 @@ useEffect(() => {
                                 </div>
 
                                 <div className="score-large">
-                                  {scoreTotal} <small>/ 15</small>
+                                  {scoreTotal} <small>/ {diagnosisInfo.total_preguntas ?? scoreTotal}</small>
                                 </div>
 
                                 <div className="score-label">
@@ -1329,7 +1341,7 @@ useEffect(() => {
                             </div>
 
                             <div className="filter-cards">
-                              {filterScores.map(({ name, score, questions }) => {
+                              {filterScores.map(({ name, score, max, questions }) => {
                                 const isExpanded = Boolean(
                                   expandedSections[`filter-${name}`]
                                 );
@@ -1350,7 +1362,7 @@ useEffect(() => {
                                       aria-expanded={isExpanded}
                                     >
                                       <span>{name}</span>
-                                      <strong>{score}/5</strong>
+                                      <strong>{score}/{max}</strong>
                                       <span aria-hidden="true">
                                         {isExpanded ? "⌃" : "⌄"}
                                       </span>
@@ -1359,7 +1371,7 @@ useEffect(() => {
                                     <div className="filter-card-line">
                                       <div
                                         className="filter-card-fill"
-                                        style={{ width: `${score * 20}%` }}
+                                        style={{ width: `${max > 0 ? (score / max) * 100 : 0}%` }}
                                       />
                                     </div>
 

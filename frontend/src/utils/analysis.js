@@ -1,5 +1,3 @@
-export const FILTER_DEFINITIONS = ["Problema", "Preparación", "Personalidad"];
-
 export const createSafeFilename = (value) => (value || "prospecto")
   .trim()
   .replace(/\s+/g, "_")
@@ -71,13 +69,12 @@ const diagnosisLabel = !isEvaluable
         : normalizedDiagnosis.includes("no es fit") ||
           normalizedDiagnosis.includes("no fit")
           ? "No es Fit"
-          : scoreTotal >= 13
-            ? "Cliente Ideal"
-            : scoreTotal >= 10
-              ? "Potencial"
-              : scoreTotal >= 7
-                ? "Dudoso"
-                : "No es Fit";
+          // El backend (SummaryValidator) siempre manda diagnostico_prospecto.diagnostico
+          // ya calculado con el rubric vigente (ver QualificationRubric.diagnosis_for) —
+          // este fallback numérico asumía la escala fija de 15 puntos de antes, que ya
+          // no aplica necesariamente (el rubric es configurable). Si por alguna razón no
+          // llega texto, no hay forma confiable de adivinar la etiqueta correcta.
+          : "Sin diagnóstico";
   const summaryGeneralText = aiJson.resumen_general?.trim() || aiJson.resumen_ejecutivo?.trim() || "";
   const rawCrm = analysisResult?.summary?.crm_summary?.trim() || aiJson.resumen_para_crm?.trim() || "";
   // Normalizar posibles duplicados completos concatenados por el backend o la IA.
@@ -99,14 +96,21 @@ const diagnosisLabel = !isEvaluable
     ? aiJson.notas_seguimiento.filter((nota) => typeof nota === "string" && nota.trim())
     : [];
   const evaluatedQuestions = Array.isArray(aiJson.preguntas_evaluadas) ? aiJson.preguntas_evaluadas : [];
-  const filterScores = FILTER_DEFINITIONS.map((filterName) => {
-    const source = Array.isArray(aiJson.puntuacion_por_filtro)
-      ? aiJson.puntuacion_por_filtro.find((item) => item?.filtro === filterName)
-      : null;
-    const questions = evaluatedQuestions.filter((item) => item?.filtro === filterName);
-    const score = Number(source?.green_flags ?? questions.filter((item) => item?.clasificacion === "Green Flag").length) || 0;
-    return { name: filterName, score: Math.min(score, 5), questions };
-  });
+  // Los filtros (nombres, cuántos y preguntas por filtro) ya no son una
+  // lista fija: el rubric de calificación es editable desde el panel de
+  // admin (ver docs/arquitectura.md, sección "Rúbrica configurable"), así
+  // que se derivan de lo que esta llamada específica trae en su propio
+  // ai_json — esto hace que una llamada vieja (3 filtros x 5) y una nueva
+  // (la cantidad que sea) se rendericen correctas sin tocar este código.
+  const filterScores = (Array.isArray(aiJson.puntuacion_por_filtro) ? aiJson.puntuacion_por_filtro : [])
+    .filter((item) => item && typeof item.filtro === "string")
+    .map((item) => {
+      const filterName = item.filtro;
+      const max = typeof item.total_preguntas === "number" ? item.total_preguntas : 0;
+      const questions = evaluatedQuestions.filter((q) => q?.filtro === filterName);
+      const score = Number(item.green_flags ?? questions.filter((q) => q?.clasificacion === "Green Flag").length) || 0;
+      return { name: filterName, score: max > 0 ? Math.min(score, max) : score, max, questions };
+    });
   const setterRating = aiJson.calificacion_setter ?? {};
   const coveragePercent = typeof setterRating.porcentaje_cobertura === "number"
     ? setterRating.porcentaje_cobertura

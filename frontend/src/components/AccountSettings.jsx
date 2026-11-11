@@ -40,7 +40,7 @@ function reducer(state, action) {
 import { API_URL } from "../config/api";
 import { apiFetch, getRole, getToken, getUsername } from "../utils/auth";
 
-export default function AccountSettings({ onManageUsers }) {
+export default function AccountSettings({ onManageUsers, onManageQualificationConfig }) {
   const username = getUsername();
   const role = getRole();
   const isAdmin = role === "admin";
@@ -442,6 +442,27 @@ export default function AccountSettings({ onManageUsers }) {
               onClick={onManageUsers}
             >
               Gestionar usuarios
+            </button>
+
+          </div>
+
+          <div className="settings-subsection-header">
+
+            <div>
+              <h2>Rúbrica de calificación</h2>
+
+              <p>
+                Edita el prompt de análisis y la estructura de filtros,
+                preguntas y diagnóstico sin necesidad de un deploy.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              className="settings-primary-button"
+              onClick={onManageQualificationConfig}
+            >
+              Configurar rúbrica
             </button>
 
           </div>
