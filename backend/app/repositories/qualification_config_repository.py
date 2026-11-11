@@ -26,16 +26,22 @@ class QualificationConfigRepository:
         filters: list[dict],
         diagnosis_tiers: list[dict],
     ):
+        # INSERT ... ON CONFLICT DO UPDATE (no un UPDATE simple): si la fila
+        # id=1 llegara a faltar (intervención manual en BD, rollback a
+        # medias), un UPDATE no afecta ninguna fila y RETURNING no da nada,
+        # dejando que el servicio reciba None y truene al desempacarlo. El
+        # upsert garantiza que esta llamada siempre deja una fila válida.
         with get_connection() as conn:
             with conn.cursor() as cursor:
                 cursor.execute(
                     """
-                    UPDATE qualification_config
-                    SET prompt_text = %s,
-                        filters = %s::jsonb,
-                        diagnosis_tiers = %s::jsonb,
+                    INSERT INTO qualification_config (id, prompt_text, filters, diagnosis_tiers)
+                    VALUES (1, %s, %s::jsonb, %s::jsonb)
+                    ON CONFLICT (id) DO UPDATE
+                    SET prompt_text = EXCLUDED.prompt_text,
+                        filters = EXCLUDED.filters,
+                        diagnosis_tiers = EXCLUDED.diagnosis_tiers,
                         updated_at = now()
-                    WHERE id = 1
                     RETURNING prompt_text, filters, diagnosis_tiers, updated_at;
                     """,
                     (

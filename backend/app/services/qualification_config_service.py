@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from app.ai.prompt_builder import PromptBuilder
 from app.ai.qualification_config import DEFAULT_RUBRIC, DiagnosisTier, QualificationRubric, RubricFilter
 from app.repositories.qualification_config_repository import QualificationConfigRepository
@@ -76,8 +78,6 @@ class QualificationConfigService:
         return PromptBuilder().prompt_path.read_text(encoding="utf-8")
 
     def _default_response(self) -> QualificationConfigResponse:
-        from datetime import datetime, timezone
-
         return QualificationConfigResponse(
             prompt_text=self._default_prompt_text(),
             filters=[
