@@ -123,6 +123,14 @@ OpenRouter enruta un mismo modelo entre distintos proveedores de infraestructura
 
 Si ves un error de "saldo insuficiente" en los logs, es literal: hay que recargar crédito en [openrouter.ai/settings/credits](https://openrouter.ai/settings/credits). Ninguna de estas variables lo evita, solo hace que la petición quepa mejor en el saldo que sí haya.
 
+### Rúbrica de calificación (prompt, filtros, preguntas, diagnóstico)
+
+Esto **ya no se edita en archivos ni requiere deploy**. Un administrador puede cambiar el texto completo del prompt y la estructura de calificación (cuántos filtros, cuántas preguntas por filtro, y las bandas de diagnóstico) desde la app: Configuración → "Configurar rúbrica". Los cambios se guardan en la tabla `qualification_config` y se aplican desde el siguiente análisis, sin reiniciar el backend.
+
+`PROMPT_IA.md` sigue existiendo en el repositorio, pero solo como la semilla que la migración `007_add_qualification_config.sql` copia a la base de datos la primera vez, y como respaldo si esa fila llegara a faltar — ya no es la fuente viva en producción. Al actualizar un servidor que ya tenía datos, esta migración (como cualquier otra) se aplica a mano, ver "Actualizar un servidor que ya estaba corriendo" más abajo.
+
+Las 4 categorías de clasificación (Green Flag, Red Flag, Pregunta no realizada, Información insuficiente) siguen fijas en el código — quien edite el prompt debe seguir usando esos mismos nombres exactos; no son parte de lo que se volvió configurable. Detalle técnico completo en [docs/arquitectura.md](docs/arquitectura.md), sección 13.
+
 ### Límites de solicitudes (rate limiting)
 
 La API limita las solicitudes por IP y, cuando existe, por token de acceso. Al superar un límite responde con `429 Too Many Requests` y el encabezado `Retry-After`.
