@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends
+import psycopg
+from fastapi import APIRouter, Depends, HTTPException
 
 from app.security.jwt import require_admin
 from app.services.admin_service import AdminService
@@ -13,7 +14,11 @@ router = APIRouter(
     tags=["Administration"],
 )
 
-service = AdminService()
+_service = AdminService()
+
+
+def get_admin_service() -> AdminService:
+    return _service
 
 
 @router.get("/test")
@@ -33,6 +38,7 @@ def admin_test(
 )
 def list_users(
     current_user: dict = Depends(require_admin),
+    service: AdminService = Depends(get_admin_service),
 ):
     return service.list_users()
 
@@ -43,23 +49,39 @@ def list_users(
 def create_user(
     data: AdminUserCreate,
     current_user: dict = Depends(require_admin),
+    service: AdminService = Depends(get_admin_service),
 ):
-    return service.create_user(data)
+    try:
+        return service.create_user(data)
+    except psycopg.errors.UniqueViolation as exc:
+        raise HTTPException(
+            status_code=409,
+            detail="Ya existe un usuario con ese nombre",
+        ) from exc
 
 @router.patch(
     "/users/{user_id}/status",
     response_model=AdminUserResponse,
 )
+
 def update_user_status(
     user_id: int,
     data: AdminUserStatusUpdate,
     current_user: dict = Depends(require_admin),
+    service: AdminService = Depends(get_admin_service),
 ):
-    return service.update_user_status(
-        user_id=user_id,
-        is_active=data.is_active,
-        current_user_id=current_user["id"],
-    )
+    try:
+        result = service.update_user_status(
+            user_id=user_id,
+            is_active=data.is_active,
+            current_user_id=current_user["user_id"],
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if not result:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+    return result
 
 @router.patch(
     "/users/{user_id}/password",
@@ -69,8 +91,12 @@ def reset_user_password(
     user_id: int,
     data: AdminPasswordReset,
     current_user: dict = Depends(require_admin),
+    service: AdminService = Depends(get_admin_service),
 ):
-    return service.reset_user_password(
+    result = service.reset_user_password(
         user_id=user_id,
         password=data.password,
     )
+    if not result:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+    return result

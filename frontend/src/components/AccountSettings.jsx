@@ -1,58 +1,90 @@
-import { useState } from "react";
-import { API_URL } from "../config/api";
-import { getRole, getToken, getUsername } from "../utils/auth";
+import { useReducer } from "react";
 
-export default function AccountSettings({ onManageUsers }) {
+const INITIAL_STATE = {
+  showPasswordForm: false,
+  showCurrentPassword: false,
+  showNewPassword: false,
+  showConfirmPassword: false,
+  form: {
+    current_password: "",
+    new_password: "",
+    confirm_password: "",
+  },
+  message: "",
+  messageType: "info",
+  saving: false,
+};
+
+function reducer(state, action) {
+  switch (action.type) {
+    case "togglePasswordForm":
+      return { ...state, showPasswordForm: !state.showPasswordForm };
+    case "toggleCurrentPassword":
+      return { ...state, showCurrentPassword: !state.showCurrentPassword };
+    case "toggleNewPassword":
+      return { ...state, showNewPassword: !state.showNewPassword };
+    case "toggleConfirmPassword":
+      return { ...state, showConfirmPassword: !state.showConfirmPassword };
+    case "setFormField":
+      return { ...state, form: { ...state.form, [action.name]: action.value } };
+    case "resetForm":
+      return { ...state, form: INITIAL_STATE.form };
+    case "setMessage":
+      return { ...state, message: action.message, messageType: action.messageType || "info" };
+    case "setSaving":
+      return { ...state, saving: action.value };
+    default:
+      return state;
+  }
+}
+import { API_URL } from "../config/api";
+import { apiFetch, getRole, getToken, getUsername } from "../utils/auth";
+
+export default function AccountSettings({ onManageUsers, onManageQualificationConfig }) {
   const username = getUsername();
   const role = getRole();
   const isAdmin = role === "admin";
 
-  const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [state, dispatch] = useReducer(reducer, INITIAL_STATE);
 
-  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
-  const [showNewPassword, setShowNewPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-
-  const [form, setForm] = useState({
-    current_password: "",
-    new_password: "",
-    confirm_password: "",
-  });
-
-  const [message, setMessage] = useState("");
-  const [messageType, setMessageType] = useState("info");
-  const [saving, setSaving] = useState(false);
+  const { showPasswordForm, showCurrentPassword, showNewPassword, showConfirmPassword, form, message, messageType, saving } = state;
 
   const handleChange = (event) => {
     const { name, value } = event.target;
-
-    setForm((current) => ({
-      ...current,
-      [name]: value,
-    }));
+    dispatch({ type: "setFormField", name, value });
   };
 
   const handlePasswordChange = async (event) => {
-    event.preventDefault();
+  event.preventDefault();
 
-    setMessage("");
+  dispatch({
+    type: "setMessage",
+    message: "",
+    messageType: "info",
+  });
 
     if (form.new_password !== form.confirm_password) {
-      setMessageType("danger");
-      setMessage("Las nuevas contraseñas no coinciden.");
+      dispatch({
+        type: "setMessage",
+        message: "Las nuevas contraseñas no coinciden.",
+        messageType: "danger",
+      });
       return;
     }
 
     if (form.new_password.length < 12) {
-      setMessageType("danger");
-      setMessage("La nueva contraseña debe tener al menos 12 caracteres.");
+      dispatch({
+        type: "setMessage",
+        message: "La nueva contraseña debe tener al menos 12 caracteres.",
+        messageType: "danger",
+      });
       return;
     }
 
     try {
-      setSaving(true);
+      dispatch({ type: "setSaving", value: true });
 
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_URL}/api/auth/password`,
         {
           method: "PATCH",
@@ -76,23 +108,13 @@ export default function AccountSettings({ onManageUsers }) {
         );
       }
 
-      setForm({
-        current_password: "",
-        new_password: "",
-        confirm_password: "",
-      });
-
-      setShowPasswordForm(false);
-      setMessageType("success");
-      setMessage("Contraseña actualizada correctamente.");
+      dispatch({ type: "resetForm" });
+      dispatch({ type: "togglePasswordForm" });
+      dispatch({ type: "setMessage", message: "Contraseña actualizada correctamente.", messageType: "success" });
     } catch (error) {
-      setMessageType("danger");
-      setMessage(
-        error?.message ||
-          "No se pudo actualizar la contraseña."
-      );
+      dispatch({ type: "setMessage", message: error?.message || "No se pudo actualizar la contraseña.", messageType: "danger" });
     } finally {
-      setSaving(false);
+      dispatch({ type: "setSaving", value: false });
     }
   };
 
@@ -105,7 +127,7 @@ export default function AccountSettings({ onManageUsers }) {
             CONFIGURACIÓN
           </span>
 
-          <h2>Mi cuenta</h2>
+          <h1>Mi cuenta</h1>
 
           <p>
             Consulta tu cuenta y administra tu seguridad.
@@ -114,7 +136,11 @@ export default function AccountSettings({ onManageUsers }) {
       </div>
 
       {message && (
-        <div className={`settings-${messageType}`}>
+        <div
+          className={`settings-${messageType}`}
+          role={messageType === "danger" ? "alert" : "status"}
+          aria-live="polite"
+        >
           {message}
         </div>
       )}
@@ -126,7 +152,7 @@ export default function AccountSettings({ onManageUsers }) {
             {username.charAt(0).toUpperCase()}
           </div>
 
-          <div>
+          <div className="account-identity">
             <span className="account-label">
               Usuario
             </span>
@@ -163,7 +189,7 @@ export default function AccountSettings({ onManageUsers }) {
 
         <div className="settings-subsection-header">
           <div>
-            <h3>Seguridad</h3>
+            <h2>Seguridad</h2>
 
             <p>
               Cambia tu contraseña para mantener segura
@@ -175,7 +201,7 @@ export default function AccountSettings({ onManageUsers }) {
             type="button"
             className="settings-primary-button"
             onClick={() =>
-              setShowPasswordForm((value) => !value)
+              dispatch({ type: "togglePasswordForm" })
             }
           >
             {showPasswordForm
@@ -211,7 +237,7 @@ export default function AccountSettings({ onManageUsers }) {
                   type="button"
                   className="password-toggle"
                   onClick={() =>
-                    setShowCurrentPassword((current) => !current)
+                    dispatch({ type: "toggleCurrentPassword" })
                   }
                   aria-label={
                     showCurrentPassword
@@ -287,7 +313,7 @@ export default function AccountSettings({ onManageUsers }) {
                   type="button"
                   className="password-toggle"
                   onClick={() =>
-                    setShowNewPassword((current) => !current)
+                    dispatch({ type: "toggleNewPassword" })
                   }
                   aria-label={
                     showNewPassword
@@ -340,7 +366,7 @@ export default function AccountSettings({ onManageUsers }) {
                   type="button"
                   className="password-toggle"
                   onClick={() =>
-                    setShowConfirmPassword((current) => !current)
+                    dispatch({ type: "toggleConfirmPassword" })
                   }
                   aria-label={
                     showConfirmPassword
@@ -402,7 +428,7 @@ export default function AccountSettings({ onManageUsers }) {
                 ADMINISTRACIÓN
               </span>
 
-              <h3>Usuarios</h3>
+              <h2>Usuarios</h2>
 
               <p>
                 Administra las cuentas que tienen acceso
@@ -416,6 +442,27 @@ export default function AccountSettings({ onManageUsers }) {
               onClick={onManageUsers}
             >
               Gestionar usuarios
+            </button>
+
+          </div>
+
+          <div className="settings-subsection-header">
+
+            <div>
+              <h2>Rúbrica de calificación</h2>
+
+              <p>
+                Edita el prompt de análisis y la estructura de filtros,
+                preguntas y diagnóstico sin necesidad de un deploy.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              className="settings-primary-button"
+              onClick={onManageQualificationConfig}
+            >
+              Configurar rúbrica
             </button>
 
           </div>

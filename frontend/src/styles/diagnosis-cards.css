@@ -1,0 +1,142 @@
+/* =========================================================
+   DIAGNÓSTICO DEL PROSPECTO
+   ========================================================= */
+
+.overview-diagnosis-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+  padding: 18px 20px;
+  border-radius: 18px;
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 18px 45px rgba(15, 23, 42, 0.06);
+}
+
+.diagnosis-value {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.diagnosis-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  border-radius: 50%;
+  font-size: 19px;
+  font-weight: 900;
+}
+
+.overview-diagnosis-card.ideal {
+  border-color: #bbf7d0;
+  background: linear-gradient(135deg, #f0fdf4, #ffffff);
+}
+
+.overview-diagnosis-card.ideal .diagnosis-value {
+  color: #166534;
+}
+
+.overview-diagnosis-card.ideal .diagnosis-icon {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.overview-diagnosis-card.potential {
+  border-color: #bfdbfe;
+  background: linear-gradient(135deg, #eff6ff, #ffffff);
+}
+
+.overview-diagnosis-card.potential .diagnosis-value {
+  color: #1d4ed8;
+}
+
+.overview-diagnosis-card.potential .diagnosis-icon {
+  background: #dbeafe;
+  color: #2563eb;
+}
+
+.overview-diagnosis-card.doubtful {
+  border-color: #fde68a;
+  background: linear-gradient(135deg, #fffbeb, #ffffff);
+}
+
+.overview-diagnosis-card.doubtful .diagnosis-value {
+  color: #a16207;
+}
+
+.overview-diagnosis-card.doubtful .diagnosis-icon {
+  background: #fef3c7;
+  color: #d97706;
+}
+
+.overview-diagnosis-card.not-fit {
+  border-color: #fecaca;
+  background: linear-gradient(135deg, #fef2f2, #ffffff);
+}
+
+.overview-diagnosis-card.not-fit .diagnosis-value {
+  color: #b91c1c;
+}
+
+.overview-diagnosis-card.not-fit .diagnosis-icon {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.overview-diagnosis-card.insufficient {
+  border-color: #e2e8f0;
+  background: linear-gradient(135deg, #f8fafc, #ffffff);
+}
+
+.overview-diagnosis-card.insufficient .diagnosis-value {
+  color: #475569;
+}
+
+.overview-diagnosis-card.insufficient .diagnosis-icon {
+  background: #e2e8f0;
+  color: #64748b;
+}
+
+@media (max-width: 900px) {
+  .summary-overview {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .overview-diagnosis-card {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 640px) {
+  .summary-overview {
+    grid-template-columns: 1fr;
+  }
+
+  .overview-diagnosis-card {
+    grid-column: auto;
+  }
+
+  .diagnosis-value {
+    font-size: 21px;
+  }
+
+  .diagnosis-icon {
+    width: 34px;
+    height: 34px;
+    flex-basis: 34px;
+  }
+}
+
+.follow-up-notes-card ul {
+  list-style: none;
+  padding-left: 0;
+  margin: 0;
+}

@@ -1,24 +1,18 @@
 const workflowSteps = [
   {
     id: 1,
-    key: "register",
-    title: "Registro",
-    description: "Datos del prospecto y llamada",
-  },
-  {
-    id: 2,
     key: "record",
     title: "Grabación",
     description: "Captura de audio desde navegador",
   },
   {
-    id: 3,
+    id: 2,
     key: "process",
     title: "Procesamiento",
     description: "Transcripción automática del audio",
   },
   {
-    id: 4,
+    id: 3,
     key: "summary",
     title: "Resumen",
     description: "Diagnóstico y salida para CRM",
@@ -39,45 +33,38 @@ export default function WorkflowPanel({
     : currentIndex;
 
   return (
-    <section className="workflow-card">
-      <div className="workflow-header">
-        <div className="workflow-eyebrow">
-  Flujo ProspectIA
-</div>
+    <nav className="workflow-bar" aria-label="Progreso de la llamada">
+      {workflowSteps.map((step, index) => {
+        const isCompleted = index < displayIndex || isHistoryView;
+        const isActive = !isHistoryView && step.key === currentStep;
 
-<h2>
-  {isHistoryView ? "Consulta de llamada" : "Proceso de llamada"}
-</h2>
-      </div>
-
-      <div className="workflow-progress">
-        {workflowSteps.map((step, index) => (
-          <div className="workflow-step-group" key={step.id}>
-            <div
-              className={`progress-step ${
-  !isHistoryView && step.key === currentStep ? "active" : ""
-} ${
-  index < displayIndex || isHistoryView ? "completed" : ""
-}`}
+        return (
+          <div className="workflow-bar-step" key={step.id}>
+            <span
+              className={`workflow-bar-dot ${isActive ? "active" : ""} ${
+                isCompleted ? "completed" : ""
+              }`}
               title={step.description}
+              aria-label={
+                isCompleted ? `${step.title}: completado` : step.title
+              }
             >
-              <span
-  aria-label={
-    index < displayIndex || isHistoryView
-      ? "Completado"
-      : `Paso ${step.id}`
-  }
->
-  {index < displayIndex || isHistoryView ? "✓" : step.id}
-</span>
-              <p>{step.title}</p>
-            </div>
+              {isCompleted ? "✓" : step.id}
+            </span>
+
+            <span className={`workflow-bar-label ${isActive ? "active" : ""}`}>
+              {step.title}
+            </span>
+
             {index < workflowSteps.length - 1 && (
-              <div className="progress-line" aria-hidden="true" />
+              <span
+                className={`workflow-bar-line ${isCompleted ? "completed" : ""}`}
+                aria-hidden="true"
+              />
             )}
           </div>
-        ))}
-      </div>
-    </section>
+        );
+      })}
+    </nav>
   );
 }

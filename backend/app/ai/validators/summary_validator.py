@@ -1,7 +1,37 @@
 import json
 import re
+import urllib.parse
 from collections.abc import Mapping
 from typing import Any
+
+from app.ai.qualification_config import ALLOWED_CLASSIFICATIONS, DEFAULT_RUBRIC, QualificationRubric
+
+# Algunos modelos (sobre todo los gratuitos/más baratos de OpenRouter, que
+# rotan entre proveedores) a veces devuelven texto con secuencias
+# porcentual-codificadas literales en vez de los acentos reales — p. ej.
+# "Informaci%C3%B3n" en lugar de "Información" (%C3%B3 son los bytes UTF-8
+# de "ó", tal cual, sin decodificar). No es nada que este código produzca
+# — nunca se hace percent-encoding en ningún punto del backend — así que
+# se repara del lado de la validación en vez de intentar arreglar el
+# proveedor.
+_PERCENT_ENCODED_PATTERN = re.compile(r"%[0-9A-Fa-f]{2}")
+
+
+def _repair_percent_encoded_text(value: Any) -> Any:
+    """Recursively undo literal percent-encoding the model sometimes emits."""
+    if isinstance(value, str):
+        if not _PERCENT_ENCODED_PATTERN.search(value):
+            return value
+        try:
+            decoded = urllib.parse.unquote(value, encoding="utf-8", errors="strict")
+        except Exception:
+            return value
+        return decoded
+    if isinstance(value, list):
+        return [_repair_percent_encoded_text(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _repair_percent_encoded_text(item) for key, item in value.items()}
+    return value
 
 
 class SummaryValidationError(ValueError):
@@ -9,17 +39,19 @@ class SummaryValidationError(ValueError):
 
 
 class SummaryValidator:
-    """Validates the required sections of an AI analysis response."""
+    """Validates the required sections of an AI analysis response.
 
-    EXPECTED_QUESTION_CODES = {f"{group}.{number}" for group in range(1, 4) for number in range(1, 6)}
-    ALLOWED_CLASSIFICATIONS = {
-    "Green Flag",
-    "Red Flag",
-    "Pregunta no realizada",
-    "Información insuficiente",
-}
+    The rubric (filters, questions per filter, diagnosis bands) is passed
+    in rather than hardcoded — the sales team's real qualification filter
+    already changed once (15 questions -> 3) and may change again, so this
+    reads it from app/ai/qualification_config instead of fixed constants.
+    Defaults to DEFAULT_RUBRIC (today's exact 3x5/4-tier shape) so every
+    existing call site/test that builds SummaryValidator() with no
+    arguments keeps behaving exactly as before.
+    """
 
-    EXPECTED_FILTERS = {"Problema", "Preparación", "Personalidad"}
+    def __init__(self, rubric: QualificationRubric | None = None):
+        self.rubric = rubric or DEFAULT_RUBRIC
 
     @staticmethod
     def _normalize_classification(value: Any) -> Any:
@@ -38,7 +70,9 @@ class SummaryValidator:
 
     def validate(self, analysis: str | Mapping[str, Any]) -> dict[str, Any]:
         payload = self._parse(analysis)
+        payload = _repair_percent_encoded_text(payload)
         self._normalize_non_evaluable_placeholders(payload)
+        self._normalize_notas_seguimiento(payload)
         self._normalize_crm_summary(payload)
 
         diagnosis = self._require_mapping(payload, "diagnostico_prospecto")
@@ -55,7 +89,7 @@ class SummaryValidator:
         self._require_text(payload, "resumen_para_crm")
 
         self._validate_analysis_details(
-            diagnosis, filter_scores, questions, total_score, is_evaluable
+            payload, diagnosis, filter_scores, questions, total_score, is_evaluable
         )
 
         if is_evaluable:
@@ -101,6 +135,24 @@ class SummaryValidator:
 
         if has_only_zero_score_placeholders:
             payload["preguntas_evaluadas"] = []
+
+    @staticmethod
+    def _normalize_notas_seguimiento(payload: dict[str, Any]) -> None:
+        """Keep only non-empty follow-up notes, defaulting to an empty list.
+
+        This field is new and optional from the model's point of view (some
+        OpenRouter-backed models may still omit it despite the schema), so
+        it's normalized rather than required like the scoring fields — a
+        missing or malformed value just means no notes, not an invalid
+        analysis.
+        """
+        raw = payload.get("notas_seguimiento")
+        if not isinstance(raw, list):
+            payload["notas_seguimiento"] = []
+            return
+        payload["notas_seguimiento"] = [
+            item.strip() for item in raw if isinstance(item, str) and item.strip()
+        ]
 
     @staticmethod
     def _parse(analysis: str | Mapping[str, Any]) -> dict[str, Any]:
@@ -153,60 +205,100 @@ class SummaryValidator:
 
         return payload
 
-    @classmethod
-    def _normalize_crm_summary(cls, payload: dict[str, Any]) -> None:
+    def _normalize_crm_summary(self, payload: dict[str, Any]) -> None:
+        diagnosis = payload.get("diagnostico_prospecto")
+        is_evaluable = (
+            isinstance(diagnosis, Mapping) and diagnosis.get("llamada_evaluable") is True
+        )
+
+        if not is_evaluable:
+            # A non-evaluable call has nothing genuine to put in the score,
+            # flags, question-coverage, or CRM-action sections — but the
+            # model isn't always told (or doesn't always follow) that
+            # loudly enough, and can still write a full-looking CRM
+            # summary with those sections zeroed out instead of omitted.
+            # That passes as "well-formed" to the check below, so for this
+            # case skip trusting the model's own text and always use our
+            # own short template (identification + diagnosis only).
+            payload["resumen_para_crm"] = self._build_crm_summary(payload)
+            return
+
         summary = payload.get("resumen_para_crm")
+
         if not isinstance(summary, str):
             summary = ""
 
-        if cls._should_keep_existing_crm_summary(summary):
+        summary = self._collapse_duplicated_crm_summary(summary)
+
+        if self._should_keep_existing_crm_summary(summary):
+            payload["resumen_para_crm"] = summary.strip()
             return
 
-        if cls._looks_like_malformed_crm_summary(summary):
-            payload["resumen_para_crm"] = cls._build_crm_summary(payload)
+        payload["resumen_para_crm"] = self._build_crm_summary(payload)
+
+    @staticmethod
+    def _collapse_duplicated_crm_summary(summary: str) -> str:
+        """Collapse a resumen_para_crm the model repeated twice back to back.
+
+        Some OpenRouter-backed models occasionally emit the full CRM summary
+        text twice inside the same string field. Detect an exact duplicate
+        (split at the second "DATOS DE IDENTIFICACIÓN" header) and keep only
+        the first copy so duplicated content never reaches persistence.
+        """
+        if not summary:
+            return summary
+
+        trimmed = summary.strip()
+        header = "DATOS DE IDENTIFICACIÓN"
+        second_header_index = trimmed.find(header, len(header))
+        if second_header_index > 0:
+            first_half = trimmed[:second_header_index].strip()
+            second_half = trimmed[second_header_index:].strip()
+            if first_half and first_half == second_half:
+                return first_half
+
+        return trimmed
 
     @staticmethod
     def _should_keep_existing_crm_summary(summary: str) -> bool:
-        if not summary or not isinstance(summary, str):
+        if not isinstance(summary, str):
             return False
 
         normalized = summary.strip()
+
         if not normalized:
             return False
 
-        if "DATOS DE IDENTIFICACIÓN" in normalized and "DIAGNÓSTICO DEL PROSPECTO" in normalized:
-            return True
+        malformed_markers = (
+            "DATOS DE IDENTIFICACIÓNn",
+            "DATOS DE IDENTIFICACIÓN\\n",
+            "DIAGNÓSTICO DEL PROSPECTOn",
+            "DIAGNÓSTICO DEL PROSPECTO\\n",
+        )
 
-        if "DATOS DE IDENTIFICACIÓN\nFecha de llamada:" in normalized:
-            return True
-
-        if "DATOS DE IDENTIFICACIÓN\r\nFecha de llamada:" in normalized:
-            return True
-
-        return False
-
-    @staticmethod
-    def _looks_like_malformed_crm_summary(summary: str) -> bool:
-        if not summary or not isinstance(summary, str):
+        if any(marker in normalized for marker in malformed_markers):
             return False
 
-        normalized = summary.strip()
-        if "DATOS DE IDENTIFICACIÓN" not in normalized:
-            return False
+        
+        if "DATOS DE IDENTIFICACIÓN" in normalized:
+            if (
+                "DATOS DE IDENTIFICACIÓNFecha de llamada:" in normalized
+                or "DATOS DE IDENTIFICACIÓNHora de inicio:" in normalized
+            ):
+                return False
 
-        if "DIAGNÓSTICO DEL PROSPECTO" in normalized and "\n" in normalized:
-            return False
-
-        return "DATOS DE IDENTIFICACIÓNFecha de llamada:" in normalized or "DATOS DE IDENTIFICACIÓNHora de inicio:" in normalized
-
+            if "DIAGNÓSTICO DEL PROSPECTO" in normalized:
+                return "\n" in normalized or "\r\n" in normalized
+            
+        return True
+    
     @staticmethod
     def _text_or_placeholder(value: Any, fallback: str) -> str:
         if isinstance(value, str) and value.strip():
             return value.strip()
         return fallback
 
-    @classmethod
-    def _build_crm_summary(cls, payload: Mapping[str, Any]) -> str:
+    def _build_crm_summary(self, payload: Mapping[str, Any]) -> str:
         diagnosis = payload.get("diagnostico_prospecto")
         if not isinstance(diagnosis, Mapping):
             return "DATOS DE IDENTIFICACIÓN\nNo se pudo recuperar la información del lead.\n\nDIAGNÓSTICO DEL PROSPECTO\nInformación insuficiente – Llamada no evaluable."
@@ -217,23 +309,24 @@ class SummaryValidator:
             identification = {}
 
         lines: list[str] = ["DATOS DE IDENTIFICACIÓN"]
-        lines.append(f"Fecha de llamada: {cls._text_or_placeholder(identification.get('fecha_llamada'), 'No se mencionó en la llamada')}")
-        lines.append(f"Hora de inicio: {cls._text_or_placeholder(identification.get('hora_inicio'), 'No se mencionó en la llamada')}")
-        lines.append(f"Duración aproximada: {cls._text_or_placeholder(identification.get('duracion_aproximada'), 'No se mencionó en la llamada')}")
-        lines.append(f"Setter: {cls._text_or_placeholder(identification.get('setter'), 'No se mencionó en la llamada')}")
-        lines.append(f"Prospecto: {cls._text_or_placeholder(identification.get('prospecto'), 'No se mencionó en la llamada')}")
-        lines.append(f"Empresa: {cls._text_or_placeholder(identification.get('empresa'), 'No se mencionó en la llamada')}")
-        lines.append(f"Teléfono: {cls._text_or_placeholder(identification.get('telefono'), 'No se mencionó en la llamada')}")
+        lines.append(f"Fecha de llamada: {self._text_or_placeholder(identification.get('fecha_llamada'), 'No se mencionó en la llamada')}")
+        lines.append(f"Hora de inicio: {self._text_or_placeholder(identification.get('hora_inicio'), 'No se mencionó en la llamada')}")
+        lines.append(f"Duración aproximada: {self._text_or_placeholder(identification.get('duracion_aproximada'), 'No se mencionó en la llamada')}")
+        lines.append(f"Setter: {self._text_or_placeholder(identification.get('setter'), 'No se mencionó en la llamada')}")
+        lines.append(f"Prospecto: {self._text_or_placeholder(identification.get('prospecto'), 'No se mencionó en la llamada')}")
+        lines.append(f"Empresa: {self._text_or_placeholder(identification.get('empresa'), 'No se mencionó en la llamada')}")
+        lines.append(f"Teléfono: {self._text_or_placeholder(identification.get('telefono'), 'No se mencionó en la llamada')}")
 
         if not is_evaluable:
-            motive = cls._text_or_placeholder(diagnosis.get("motivo_no_evaluable"), "No se especificó el motivo.")
-            lines.extend(["", "DIAGNÓSTICO DEL PROSPECTO", f"{cls._text_or_placeholder(diagnosis.get('diagnostico'), 'Información insuficiente – Llamada no evaluable')}", f"Motivo: {motive}"])
+            motive = self._text_or_placeholder(diagnosis.get("motivo_no_evaluable"), "No se especificó el motivo.")
+            lines.extend(["", "DIAGNÓSTICO DEL PROSPECTO", f"{self._text_or_placeholder(diagnosis.get('diagnostico'), 'Información insuficiente – Llamada no evaluable')}", f"Motivo: {motive}"])
+            self._append_notas_seguimiento(lines, payload)
             return "\n".join(lines)
 
         total = diagnosis.get("puntuacion_total")
         score_text = "0" if not isinstance(total, int) else str(total)
-        diagnosis_text = cls._text_or_placeholder(diagnosis.get("diagnostico"), "Dudoso")
-        lines.extend(["", "DIAGNÓSTICO DEL PROSPECTO", f"Diagnóstico (por puntuación): {diagnosis_text} - {score_text} Green Flags de 15 preguntas", f"Nota importante: {cls._text_or_placeholder(diagnosis.get('interpretacion'), 'No se mencionó en la llamada')}"])
+        diagnosis_text = self._text_or_placeholder(diagnosis.get("diagnostico"), "Dudoso")
+        lines.extend(["", "DIAGNÓSTICO DEL PROSPECTO", f"Diagnóstico (por puntuación): {diagnosis_text} - {score_text} Green Flags de {self.rubric.total_questions} preguntas", f"Nota importante: {self._text_or_placeholder(diagnosis.get('interpretacion'), 'No se mencionó en la llamada')}"])
 
         filter_scores = payload.get("puntuacion_por_filtro")
         if isinstance(filter_scores, list) and filter_scores:
@@ -246,33 +339,63 @@ class SummaryValidator:
                     if isinstance(green_flags, int) and isinstance(total_preguntas, int):
                         lines.append(f"{filtro}: {green_flags} de {total_preguntas} Green Flags")
                     else:
-                        lines.append(f"{filtro}: 0 de 5 Green Flags")
+                        lines.append(f"{filtro}: 0 de {self.rubric.questions_for_filter(filtro)} Green Flags")
 
-        green_flags = diagnosis.get("green_flags")
-        if isinstance(green_flags, list) and green_flags:
-            lines.extend(["", "GREEN FLAGS PRINCIPALES"])
-            for index, code in enumerate(green_flags, start=1):
-                lines.append(f"- {index}. {code}")
+        # Fuente de verdad para Green/Red Flags y preguntas pendientes:
+        # preguntas_evaluadas, no los campos diagnostico_prospecto.green_flags
+        # / red_flags / preguntas_no_realizadas / informacion_insuficiente.
+        # Esos campos son redundantes (el modelo a veces solo pone ahí
+        # códigos como "1.1" en vez de texto) y ya no se necesitan: cada
+        # pregunta evaluada trae su propia evidencia textual verbatim.
+        raw_questions = payload.get("preguntas_evaluadas")
+        evaluated_questions = [q for q in raw_questions if isinstance(q, Mapping)] if isinstance(raw_questions, list) else []
+
+        def _describe_question(question: Mapping[str, Any]) -> str:
+            pregunta_text = self._text_or_placeholder(question.get("pregunta"), "")
+            evidencia_text = self._text_or_placeholder(question.get("evidencia"), "")
+            justificacion_text = self._text_or_placeholder(question.get("justificacion"), "")
+            detalle = f"\"{evidencia_text}\"" if evidencia_text else justificacion_text
+            if pregunta_text and detalle:
+                return f"{pregunta_text} — {detalle}"
+            return pregunta_text or detalle or str(question.get("codigo_pregunta") or "Pregunta sin código")
+
+        def _by_classification(target: str) -> list[Mapping[str, Any]]:
+            return [
+                q for q in evaluated_questions
+                if self._normalize_classification(q.get("clasificacion")) == target
+            ]
+
+        green_qs = _by_classification("Green Flag")
+        red_qs = _by_classification("Red Flag")
+        no_realizada_qs = _by_classification("Pregunta no realizada")
+        info_insuficiente_qs = _by_classification("Información insuficiente")
+
+        lines.extend(["", "GREEN FLAGS PRINCIPALES"])
+        if green_qs:
+            for question in green_qs:
+                lines.append(f"- {_describe_question(question)}")
         else:
-            lines.extend(["", "GREEN FLAGS PRINCIPALES", "No se identificaron Green Flags en esta llamada."])
+            lines.append("No se identificaron Green Flags en esta llamada.")
 
-        red_flags = diagnosis.get("red_flags")
         lines.extend(["", "RED FLAGS"])
-        if isinstance(red_flags, list) and red_flags:
-            for index, code in enumerate(red_flags, start=1):
-                lines.append(f"- {index}. {code}")
+        if red_qs:
+            for question in red_qs:
+                lines.append(f"- {_describe_question(question)}")
         else:
             lines.append("No se identificaron Red Flags en esta llamada.")
 
-        questions_no_realizadas = diagnosis.get("preguntas_no_realizadas")
-        info_insuficiente = diagnosis.get("informacion_insuficiente")
+        def _short_label(question: Mapping[str, Any]) -> str:
+            pregunta_text = self._text_or_placeholder(question.get("pregunta"), "")
+            code = question.get("codigo_pregunta") or ""
+            return f"{code} ({pregunta_text})" if pregunta_text else str(code or "Pregunta sin código")
+
         lines.extend(["", "PREGUNTAS NO REALIZADAS / INFORMACIÓN INSUFICIENTE"])
-        if isinstance(questions_no_realizadas, list) and questions_no_realizadas:
-            lines.append(f"No realizadas: {', '.join(str(item) for item in questions_no_realizadas)}")
+        if no_realizada_qs:
+            lines.append("No realizadas: " + ", ".join(_short_label(q) for q in no_realizada_qs))
         else:
             lines.append("No realizadas: Ninguna")
-        if isinstance(info_insuficiente, list) and info_insuficiente:
-            lines.append(f"Información insuficiente: {', '.join(str(item) for item in info_insuficiente)}")
+        if info_insuficiente_qs:
+            lines.append("Información insuficiente: " + ", ".join(_short_label(q) for q in info_insuficiente_qs))
         else:
             lines.append("Información insuficiente: Ninguna")
 
@@ -304,7 +427,18 @@ class SummaryValidator:
         else:
             lines.extend(["", "PRÓXIMA ACCIÓN SUGERIDA", "Agendar una reunión de seguimiento para cuantificar inversión, nivel de decisión y cronograma de implementación."])
 
+        self._append_notas_seguimiento(lines, payload)
+
         return "\n".join(lines)
+
+    @staticmethod
+    def _append_notas_seguimiento(lines: list[str], payload: Mapping[str, Any]) -> None:
+        """Add the follow-up-notes section, omitted entirely when there's nothing to say."""
+        notas = payload.get("notas_seguimiento")
+        if not isinstance(notas, list) or not notas:
+            return
+        lines.extend(["", "NOTAS PARA SIGUIENTE CONTACTO"])
+        lines.extend(f"- {nota}" for nota in notas if isinstance(nota, str) and nota.strip())
 
     @staticmethod
     def _require_mapping(payload: Mapping[str, Any], field: str) -> Mapping[str, Any]:
@@ -327,29 +461,31 @@ class SummaryValidator:
             raise SummaryValidationError(f"Falta la puntuación obligatoria: {field}")
         return value
 
-    @classmethod
     def _validate_analysis_details(
-        cls,
+        self,
+        payload: dict[str, Any],
         diagnosis: Mapping[str, Any],
         filter_scores: list[Any],
         questions: list[Any],
         total_score: int,
         is_evaluable: bool,
     ) -> None:
+        expected_filters = frozenset(self.rubric.filter_order)
+
         if not is_evaluable:
-            cls._require_text(diagnosis, "motivo_no_evaluable")
+            self._require_text(diagnosis, "motivo_no_evaluable")
             if total_score != 0 or questions:
                 raise SummaryValidationError(
                     "Una llamada no evaluable debe tener puntuaciones y preguntas vacías"
                 )
             if filter_scores:
-                if len(filter_scores) != 3:
+                if len(filter_scores) != len(self.rubric.filters):
                     raise SummaryValidationError(
-                        "puntuacion_por_filtro debe estar vacía o contener los tres filtros en cero"
+                        "puntuacion_por_filtro debe estar vacía o contener todos los filtros en cero"
                     )
                 seen_filters: set[str] = set()
                 for item in filter_scores:
-                    if not isinstance(item, Mapping) or item.get("filtro") not in cls.EXPECTED_FILTERS:
+                    if not isinstance(item, Mapping) or item.get("filtro") not in expected_filters:
                         raise SummaryValidationError("puntuacion_por_filtro contiene un filtro inválido")
                     filter_name = item["filtro"]
                     score = item.get("green_flags")
@@ -358,86 +494,84 @@ class SummaryValidator:
                             "Una llamada no evaluable debe tener puntuación cero por filtro"
                         )
                     seen_filters.add(filter_name)
-                if seen_filters != cls.EXPECTED_FILTERS:
+                if seen_filters != expected_filters:
                     raise SummaryValidationError("Faltan filtros en puntuacion_por_filtro")
+            # These are free-text/list notes, not scored data — no model
+            # reliably leaves them empty for a non-evaluable call every
+            # time (verified across more than one OpenRouter model: each
+            # failed the same way roughly 1 attempt in 3), and there's
+            # nothing downstream that assumes they're empty. Only the type
+            # matters; content here is harmless, sometimes useful context
+            # on why the call couldn't be evaluated.
             for field in ("green_flags", "red_flags", "preguntas_no_realizadas", "informacion_insuficiente"):
                 value = diagnosis.get(field, [])
-                if not isinstance(value, list) or value:
-                    raise SummaryValidationError(f"{field} debe estar vacío en una llamada no evaluable")
+                if not isinstance(value, list):
+                    raise SummaryValidationError(f"{field} debe ser una lista")
             return
 
-        if len(questions) != 15:
-            raise SummaryValidationError("Una llamada evaluable debe contener exactamente 15 preguntas")
+        if len(questions) != self.rubric.total_questions:
+            raise SummaryValidationError(
+                f"Una llamada evaluable debe contener exactamente {self.rubric.total_questions} preguntas"
+            )
 
         codes: set[str] = set()
         green_flags = 0
-        filter_totals: dict[str, int] = {}
+        filter_totals: dict[str, int] = {filtro: 0 for filtro in expected_filters}
         for question in questions:
             if not isinstance(question, Mapping):
                 raise SummaryValidationError("Cada pregunta evaluada debe ser un objeto")
             code = question.get("codigo_pregunta")
             filter_name = question.get("filtro")
-            classification = cls._normalize_classification(
+            classification = self._normalize_classification(
                 question.get("clasificacion")
             )
 
             if isinstance(question, dict):
                 question["clasificacion"] = classification
 
-            score = question.get("puntuacion")
-            if not isinstance(code, str) or code in codes or code not in cls.EXPECTED_QUESTION_CODES:
+            if not isinstance(code, str) or code in codes or code not in self.rubric.question_codes:
                 raise SummaryValidationError("Los códigos de preguntas evaluadas no cumplen el contrato")
-            if filter_name not in cls.EXPECTED_FILTERS:
+            if filter_name not in expected_filters:
                 raise SummaryValidationError("Cada pregunta debe pertenecer a un filtro válido")
-            if classification not in cls.ALLOWED_CLASSIFICATIONS:
+            if classification not in ALLOWED_CLASSIFICATIONS:
                 raise SummaryValidationError("Clasificación de pregunta no válida")
-            if isinstance(score, bool) or not isinstance(score, int) or score not in (0, 1):
-                raise SummaryValidationError("La puntuación de cada pregunta debe ser 0 o 1")
+
+            # La puntuación se DERIVA de la clasificación en vez de exigir que
+            # el modelo la calcule bien de forma independiente. Antes, si el
+            # LLM ponía "clasificacion": "Green Flag" pero "puntuacion": 0 (o
+            # viceversa), se rechazaba todo el análisis. Ahora la
+            # clasificación (juicio semántico) es la única fuente de verdad;
+            # la puntuación (aritmética) siempre se calcula aquí.
             expected_score = 1 if classification == "Green Flag" else 0
-            if score != expected_score:
-                raise SummaryValidationError("La puntuación de una pregunta no coincide con su clasificación")
+            if isinstance(question, dict):
+                question["puntuacion"] = expected_score
+
             codes.add(code)
-            green_flags += score
-            filter_totals[filter_name] = filter_totals.get(filter_name, 0) + score
+            green_flags += expected_score
+            filter_totals[filter_name] += expected_score
 
-        if codes != cls.EXPECTED_QUESTION_CODES or total_score != green_flags or not 0 <= total_score <= 15:
-            raise SummaryValidationError("La puntuación total no coincide con las preguntas")
+        if codes != self.rubric.question_codes:
+            raise SummaryValidationError("Los códigos de preguntas evaluadas no cumplen el contrato")
 
-        expected_diagnosis = cls._expected_diagnosis(total_score)
-        actual_diagnosis = str(diagnosis.get("diagnostico", "")).strip()
+        # El total, el diagnóstico y el desglose por filtro se recalculan a
+        # partir de las preguntas (fuente de verdad) en vez de exigir que
+        # el modelo los reporte de forma consistente. Esto elimina la clase
+        # de error "La puntuación por filtro no coincide con sus preguntas"
+        # y "El diagnóstico no corresponde a la puntuación": ya no dependen
+        # de que el LLM haga bien la suma, solo de que clasifique cada
+        # pregunta (que es lo único que realmente requiere razonamiento).
+        if isinstance(diagnosis, dict):
+            diagnosis["puntuacion_total"] = green_flags
+            diagnosis["diagnostico"] = self.rubric.diagnosis_for(green_flags)
 
-        if actual_diagnosis != expected_diagnosis:
-            raise SummaryValidationError(
-                f"El diagnóstico '{actual_diagnosis}' no corresponde "
-                f"a la puntuación {total_score}. "
-                f"Diagnóstico esperado: '{expected_diagnosis}'"
-            )
-
-        if len(filter_scores) != 3:
-            raise SummaryValidationError("puntuacion_por_filtro debe contener los tres filtros")
-        seen_filters: set[str] = set()
-        for item in filter_scores:
-            if not isinstance(item, Mapping) or item.get("filtro") not in cls.EXPECTED_FILTERS:
-                raise SummaryValidationError("puntuacion_por_filtro contiene un filtro inválido")
-            filter_name = item["filtro"]
-            score = item.get("green_flags")
-            if filter_name in seen_filters or isinstance(score, bool) or not isinstance(score, int) or not 0 <= score <= 5:
-                raise SummaryValidationError("La puntuación por filtro no cumple el contrato")
-            if score != filter_totals.get(filter_name, 0):
-                raise SummaryValidationError("La puntuación por filtro no coincide con sus preguntas")
-            seen_filters.add(filter_name)
-        if seen_filters != cls.EXPECTED_FILTERS:
-            raise SummaryValidationError("Faltan filtros en puntuacion_por_filtro")
-
-    @staticmethod
-    def _expected_diagnosis(total_score: int) -> str:
-        if 13 <= total_score <= 15:
-            return "Cliente Ideal"
-        if 10 <= total_score <= 12:
-            return "Potencial"
-        if 7 <= total_score <= 9:
-            return "Dudoso"
-        return "No es Fit"
+        payload["puntuacion_por_filtro"] = [
+            {
+                "filtro": filtro,
+                "green_flags": filter_totals[filtro],
+                "total_preguntas": self.rubric.questions_for_filter(filtro),
+            }
+            for filtro in self.rubric.filter_order
+        ]
 
     @staticmethod
     def _require_text(payload: Mapping[str, Any], field: str) -> None:

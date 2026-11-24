@@ -32,3 +32,4 @@ class CallDetailResponse(BaseModel):
     status: str
     created_at: datetime
     updated_at: datetime
+    analysis_failure_message: str | None = None

@@ -61,12 +61,18 @@ class AdminRepository:
         user_id: int,
         is_active: bool,
     ):
+        # token_version sube también al reactivar: si a alguien lo
+        # desactivaron y luego lo reactivan, no queremos que un token
+        # emitido antes de la desactivación (robado, o simplemente nunca
+        # cerrado) vuelva a quedar válido solo porque is_active volvió a
+        # ser true.
         with get_connection() as conn:
             with conn.cursor() as cursor:
                 cursor.execute(
                     """
                     UPDATE users
-                    SET is_active = %s
+                    SET is_active = %s,
+                        token_version = token_version + 1
                     WHERE id = %s
                     RETURNING
                         id,
@@ -93,7 +99,8 @@ class AdminRepository:
                 cursor.execute(
                     """
                     UPDATE users
-                    SET password_hash = %s
+                    SET password_hash = %s,
+                        token_version = token_version + 1
                     WHERE id = %s
                     RETURNING
                         id,

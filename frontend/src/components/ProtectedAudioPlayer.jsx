@@ -1,21 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { API_URL } from "../config/api";
-import { getToken } from "../utils/auth";
-
-const getDownloadFilename = (response, fallback) => {
-  const disposition = response.headers.get("content-disposition") || "";
-  const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^;"']+)/i);
-
-  if (!match?.[1]) {
-    return fallback;
-  }
-
-  try {
-    return decodeURIComponent(match[1].trim());
-  } catch {
-    return match[1].trim();
-  }
-};
+import { apiFetch, getToken } from "../utils/auth";
 
 function buildProtectedUrl(path) {
   if (/^https?:\/\//i.test(path)) {
@@ -25,45 +10,25 @@ function buildProtectedUrl(path) {
   return `${API_URL}${path}`;
 }
 
-async function fetchProtectedAudio(path, signal) {
-  const response = await fetch(buildProtectedUrl(path), {
-    headers: {
-      Authorization: `Bearer ${getToken()}`,
-    },
-    signal,
-  });
-
-  if (!response.ok) {
-    throw new Error(
-      response.status === 401
-        ? "Tu sesión expiró. Inicia sesión nuevamente para acceder al audio."
-        : "No se pudo cargar el audio.",
-    );
-  }
-
-  return { blob: await response.blob(), response };
-}
-
 /**
- * Reproduces and downloads an audio protected with a Bearer token.
- * Native <audio> requests cannot add that header, so the file is first
- * retrieved with fetch and exposed to the player as a short-lived blob URL.
+ * Reproduce un audio protegido con Bearer token.
+ * Un <audio> nativo no puede mandar ese header, así que el archivo se trae
+ * primero con fetch y se expone al reproductor como un blob URL temporal.
  */
 export default function ProtectedAudioPlayer({
   streamUrl,
-  downloadUrl,
-  filename = "llamada.webm",
   ariaLabel = "Audio grabado",
 }) {
   const [audioUrl, setAudioUrl] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [downloading, setDownloading] = useState(false);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
     const controller = new AbortController();
     let objectUrl = "";
-    let cancelled = false;
+
+    mountedRef.current = true;
 
     const loadAudio = async () => {
       setLoading(true);
@@ -71,21 +36,36 @@ export default function ProtectedAudioPlayer({
       setAudioUrl("");
 
       try {
-        const { blob } = await fetchProtectedAudio(streamUrl, controller.signal);
+        const response = await apiFetch(buildProtectedUrl(streamUrl), {
+          headers: {
+            Authorization: `Bearer ${getToken()}`,
+          },
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          throw new Error(
+            response.status === 401
+              ? "Tu sesión expiró. Inicia sesión nuevamente para acceder al audio."
+              : "No se pudo cargar el audio.",
+          );
+        }
+
+        const blob = await response.blob();
         objectUrl = URL.createObjectURL(blob);
 
-        if (cancelled) {
+        if (!mountedRef.current) {
           URL.revokeObjectURL(objectUrl);
           return;
         }
 
         setAudioUrl(objectUrl);
       } catch (requestError) {
-        if (!cancelled && requestError.name !== "AbortError") {
+        if (mountedRef.current && requestError.name !== "AbortError") {
           setError(requestError.message || "No se pudo cargar el audio.");
         }
       } finally {
-        if (!cancelled) {
+        if (mountedRef.current) {
           setLoading(false);
         }
       }
@@ -94,38 +74,13 @@ export default function ProtectedAudioPlayer({
     void loadAudio();
 
     return () => {
-      cancelled = true;
+      mountedRef.current = false;
       controller.abort();
       if (objectUrl) {
         URL.revokeObjectURL(objectUrl);
       }
     };
   }, [streamUrl]);
-
-  const handleDownload = async () => {
-    if (!downloadUrl || downloading) {
-      return;
-    }
-
-    setDownloading(true);
-    setError("");
-
-    try {
-      const { blob, response } = await fetchProtectedAudio(downloadUrl);
-      const objectUrl = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = objectUrl;
-      link.download = getDownloadFilename(response, filename);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
-    } catch (requestError) {
-      setError(requestError.message || "No se pudo descargar el audio.");
-    } finally {
-      setDownloading(false);
-    }
-  };
 
   return (
     <div className="protected-audio-player">
@@ -138,17 +93,6 @@ export default function ProtectedAudioPlayer({
           src={audioUrl}
           aria-label={ariaLabel}
         />
-      )}
-
-      {downloadUrl && (
-        <button
-          type="button"
-          className="btn-secondary protected-audio-download"
-          onClick={handleDownload}
-          disabled={loading || downloading}
-        >
-          {downloading ? "Descargando…" : "Descargar audio"}
-        </button>
       )}
 
       {error && <p className="protected-audio-error" role="alert">{error}</p>}

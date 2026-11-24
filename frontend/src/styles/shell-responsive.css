@@ -1,0 +1,535 @@
+/* Antes de que haya resultado, la tarjeta del grabador suele ser lo único
+   en la columna principal — sin esto se queda pegada arriba con un hueco
+   vacío grande debajo. Un min-height moderado (no el alto de la pantalla
+   completa, eso se veía como una caja vacía) y el contenido centrado
+   dentro, en vez de apretado arriba. */
+.recording-panel-fill {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 420px;
+}
+
+
+@media (max-width: 980px) {
+  .mobile-menu-btn {
+    display: grid;
+    place-items: center;
+  }
+
+  .app-shell {
+    display: block;
+    min-height: 100vh;
+  }
+
+  .main-area {
+    margin-left: 0;
+    width: 100%;
+    min-width: 0;
+    padding: 68px 16px 24px;
+  }
+
+  /* On mobile the sidebar is an overlay, not a push layout — the desktop
+     collapsed/expanded state must never shift the content (same source of
+     the stuck "collapsed" class as the nav-item-label fix above). These
+     selectors match the specificity of the global rule that sets
+     margin-left: 88px so this override actually wins on mobile. */
+  .app-shell.collapsed .main-area,
+  .main-area.sidebar-collapsed {
+    margin-left: 0;
+  }
+
+  .sidebar {
+    position: fixed;
+    top: 52px;
+    left: 0;
+    bottom: 0;
+
+    width: 280px;
+    max-width: 82vw;
+    height: calc(100dvh - 52px);
+
+    z-index: 110;
+
+    transform: translateX(-105%);
+    transition: transform 0.25s ease;
+
+    border-radius: 0 20px 20px 0;
+
+    padding: 20px 16px;
+
+    overflow-y: auto;
+
+    box-shadow: 0 18px 40px rgba(15, 23, 42, 0.22);
+  }
+
+  .sidebar.open {
+    transform: translateX(0);
+  }
+
+  .sidebar.collapsed {
+    width: 280px;
+    max-width: 82vw;
+    padding: 20px 16px;
+  }
+
+  /* The collapse toggle is hidden below, so the "collapsed" state has no
+     way to be turned off on mobile — force labels visible regardless of
+     whether it was left on from a desktop session. */
+  .sidebar.collapsed .nav-item-label {
+    display: inline;
+  }
+
+  .sidebar-footer {
+    margin-top: 8px;
+    padding-top: 10px;
+    justify-content: center;
+  }
+
+  .sidebar-collapse-btn {
+    display: none;
+  }
+
+  .sidebar-overlay {
+    display: block;
+    position: fixed;
+
+    top: 52px;
+    left: 0;
+    right: 0;
+    bottom: 0;
+
+    background: rgba(15, 23, 42, 0.35);
+
+    z-index: 100;
+
+    opacity: 0;
+    pointer-events: none;
+
+    transition: opacity 0.25s ease;
+  }
+
+  .sidebar-overlay.show {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .sidebar-brand {
+    display: none;
+  }
+
+  .global-topbar {
+    height: 52px;
+    padding: 0 16px;
+  }
+
+  .global-topbar-left {
+    margin-left: 0;
+    gap: 10px;
+  }
+
+  .global-topbar h2 {
+    font-size: 18px;
+  }
+
+  .mobile-menu-btn {
+    display: grid;
+    place-items: center;
+    position: static;
+    width: 36px;
+    height: 36px;
+    margin: 0;
+    flex-shrink: 0;
+  }
+
+  .topbar {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+
+  .topbar h1 {
+    font-size: 28px;
+    margin: 4px 0;
+  }
+
+  .topbar p {
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  .content-card,
+  .recording-panel {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    padding: 18px 16px;
+    border-radius: 18px;
+  }
+
+  .card-header h2,
+  .content-card h2 {
+    font-size: 22px;
+    line-height: 1.2;
+  }
+
+  .form-grid {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .call-form label {
+    margin-bottom: 14px;
+  }
+
+  .call-form input,
+  .call-form textarea {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    font-size: 16px;
+  }
+
+  .form-help {
+    text-align: center;
+    font-size: 13px;
+  }
+
+  .form-actions {
+    flex-direction: column-reverse;
+    gap: 10px;
+  }
+
+  .form-actions button {
+    width: 100%;
+  }
+
+  .summary-grid {
+    grid-template-columns: 1fr;
+    gap: 12px 0;
+  }
+
+  .card-title-row {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .card-title-row button {
+    width: 100%;
+  }
+
+  .recording-panel {
+    margin: 0 auto;
+  }
+
+  .recorder-timer {
+    font-size: 30px;
+  }
+
+  .recorder-orb {
+    width: 96px;
+    height: 96px;
+  }
+
+  .audio-preview {
+    text-align: left;
+    margin-top: 14px;
+  }
+
+  .audio-preview audio {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .alert {
+    font-size: 14px;
+    padding: 12px 14px;
+    margin-top: 12px;
+  }
+}
+
+@media (max-width: 640px) {
+  .main-area {
+    padding: 68px 10px 20px;
+  }
+
+  .sidebar {
+    width: 270px;
+    padding: 16px 12px;
+  }
+
+  .sidebar-brand {
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+
+  .brand-icon {
+    width: 36px;
+    height: 36px;
+    font-size: 16px;
+  }
+
+  .sidebar-brand h2 {
+    font-size: 16px;
+  }
+
+  .sidebar-brand p {
+    font-size: 11px;
+  }
+
+  .sidebar-nav {
+    gap: 6px;
+  }
+
+  .nav-item {
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+
+  .sidebar-footer {
+    padding-top: 10px;
+    margin-top: auto;
+  }
+
+  .setter-avatar {
+    width: 32px;
+    height: 32px;
+    font-size: 14px;
+  }
+
+  .sidebar-footer strong {
+    font-size: 13px;
+  }
+
+  .sidebar-footer p {
+    font-size: 11px;
+  }
+
+  .topbar {
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .breadcrumb {
+    font-size: 12px;
+  }
+
+  .topbar h1 {
+    font-size: 24px;
+    margin: 2px 0;
+  }
+
+  .topbar p {
+    font-size: 13px;
+    line-height: 1.4;
+  }
+
+  .content-card {
+    padding: 16px 14px;
+    border-radius: 16px;
+  }
+
+  .card-header h2,
+  .content-card h2 {
+    font-size: 20px;
+  }
+
+  .card-header p,
+  .content-card p {
+    font-size: 13px;
+  }
+
+  .call-form {
+    margin-top: 14px;
+  }
+
+  .call-form label {
+    font-size: 13px;
+    gap: 5px;
+    margin-bottom: 12px;
+  }
+
+  .call-form input,
+  .call-form textarea {
+    padding: 11px 12px;
+    font-size: 15px;
+  }
+
+  .call-form textarea {
+    min-height: 100px;
+  }
+
+  .form-help {
+    font-size: 12px;
+    margin-bottom: 12px !important;
+  }
+
+  .btn-primary,
+  .btn-secondary {
+    padding: 10px 14px;
+    font-size: 13px;
+    border-radius: 8px;
+  }
+
+  .summary-grid {
+    gap: 10px 0;
+  }
+
+  .summary-grid p {
+    font-size: 13px;
+  }
+
+  .recording-badge {
+    padding: 5px 10px;
+    font-size: 11px;
+    margin: 8px 0 12px;
+  }
+
+  .recorder-timer {
+    font-size: 26px;
+  }
+
+  .recorder-orb {
+    width: 88px;
+    height: 88px;
+  }
+
+  .recorder-controls {
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .audio-preview {
+    margin-top: 12px;
+  }
+
+  .audio-preview audio {
+    margin: 8px 0;
+  }
+
+  .alert {
+    font-size: 13px;
+    padding: 10px 12px;
+    border-radius: 8px;
+  }
+}
+
+@media (max-width: 480px) {
+  .main-area {
+    padding: 68px 8px 18px;
+  }
+
+  /* Los tres nombres de paso no caben cómodos junto a los puntos y las
+     líneas en una pantalla angosta — se dejan solo los puntos (con su
+     número/check) y el texto sigue disponible como title/aria-label. */
+  .workflow-bar-label {
+    display: none;
+  }
+
+  /* Mismo criterio para el usuario en la barra superior: el correo no
+     cabe junto a "ProspectIA" en una pantalla angosta — se deja solo el
+     ⋮, el nombre completo sigue visible al abrir el menú. */
+  .user-menu-name {
+    display: none;
+  }
+
+  .user-menu-avatar {
+    display: none;
+  }
+
+  .user-menu-kebab {
+    display: block;
+  }
+
+  .sidebar {
+    width: 260px;
+    padding: 14px 10px;
+  }
+
+  .topbar h1 {
+    font-size: 22px;
+  }
+
+  .topbar p {
+    font-size: 12px;
+  }
+
+  .content-card {
+    padding: 14px 12px;
+    border-radius: 14px;
+  }
+
+  .card-header h2,
+  .content-card h2 {
+    font-size: 18px;
+  }
+
+  /* Detalle de llamada, Audio Grabado: menos aire entre tarjetas y menos
+     relleno de la caja anidada del reproductor (.preview-card ya va
+     dentro de un .content-card con su propio padding). */
+  .main-column {
+    gap: 14px;
+  }
+
+  .preview-card {
+    padding: 12px 14px;
+    margin-top: 4px;
+  }
+
+  .preview-card-header {
+    margin-bottom: 10px;
+  }
+
+  .recorder-timer {
+    font-size: 24px;
+  }
+
+  .recorder-orb {
+    width: 80px;
+    height: 80px;
+  }
+
+  .form-actions {
+    flex-direction: column-reverse;
+  }
+}
+
+@media (max-width: 360px) {
+  .main-area {
+    padding: 68px 6px 14px;
+  }
+
+  .sidebar {
+    width: 85vw;
+    max-width: 250px;
+    padding: 12px 8px;
+  }
+
+  .topbar {
+    gap: 8px;
+  }
+
+  .topbar h1 {
+    font-size: 20px;
+  }
+
+  .topbar p {
+    font-size: 11px;
+  }
+
+  .content-card {
+    padding: 12px 10px;
+  }
+
+  .card-header h2,
+  .content-card h2 {
+    font-size: 16px;
+  }
+
+  .recorder-timer {
+    font-size: 22px;
+  }
+}
+

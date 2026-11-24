@@ -62,3 +62,22 @@ export function logout() {
 export function isAuthenticated() {
   return !!getToken();
 }
+
+// Wraps fetch for every authenticated request. A 401 means the token
+// expired or was revoked server-side — rather than let each screen show
+// its own "no se pudo cargar" for what's really a logged-out session,
+// this clears storage and redirects to login in one place. It throws
+// (instead of returning a promise that never settles) so a caller's own
+// try/finally still runs — e.g. clearing a "downloading..." button state
+// — instead of hanging forever on a response that will never arrive.
+export async function apiFetch(input, init) {
+  const response = await fetch(input, init);
+
+  if (response.status === 401) {
+    logout();
+    window.location.assign("/login");
+    throw new Error("Sesión expirada");
+  }
+
+  return response;
+}

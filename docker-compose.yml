@@ -1,0 +1,164 @@
+services:
+
+  db:
+    image: postgres:17
+    container_name: prospectia-db
+    restart: unless-stopped
+
+    # Postgres no toma la hora del sistema operativo del contenedor (la
+    # variable TZ no le aplica a su reloj interno) — sin este -c explícito,
+    # CURRENT_TIMESTAMP queda en UTC aunque el contenedor esté en horario de
+    # México, y la hora de la llamada se ve 6 horas adelantada.
+    command: ["postgres", "-c", "timezone=${TZ:-America/Mexico_City}"]
+
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: ${TZ:-America/Mexico_City}
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      # Postgres only runs these automatically on a brand-new (empty) data
+      # directory, so this is safe on every deploy: it seeds the schema on
+      # a fresh server and is a no-op wherever data already exists.
+      - ./database/migrations:/docker-entrypoint-initdb.d:ro
+
+    # Bound to localhost only: reachable for admin access via SSH tunnel,
+    # never exposed to the public internet.
+    ports:
+      - "127.0.0.1:5433:5432"
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+
+    image: prospectia-backend
+    container_name: prospectia-backend
+    restart: unless-stopped
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+    environment:
+      APP_NAME: ProspectIA
+      TZ: ${TZ:-America/Mexico_City}
+
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+
+      AI_PROVIDER: ${AI_PROVIDER}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL}
+      OPENROUTER_FALLBACK_MODELS: ${OPENROUTER_FALLBACK_MODELS}
+      OPENROUTER_URL: ${OPENROUTER_URL}
+      OPENROUTER_TIMEOUT: ${OPENROUTER_TIMEOUT}
+      OPENROUTER_MAX_TOKENS: ${OPENROUTER_MAX_TOKENS}
+      MIN_TRANSCRIPTION_WORDS: ${MIN_TRANSCRIPTION_WORDS}
+      BACKGROUND_PROCESSING_WORKERS: ${BACKGROUND_PROCESSING_WORKERS}
+
+      # Antes no estaban aquí: config.py ya las leía con os.getenv() y
+      # .env.example/el README las documentan como configurables, pero
+      # sin pasarlas al contenedor, cambiarlas en .env no tenía ningún
+      # efecto — el backend siempre caía en los defaults de Python
+      # ("small", "cpu", "int8", "es", 5), nunca en lo que dijera .env.
+      # Con ":-default" explícito, no "${VAR}" a secas: Docker Compose
+      # manda la cadena vacía cuando la variable no está en .env, y una
+      # cadena vacía SÍ cuenta como "definida" para os.getenv() del lado
+      # de Python — pisa el default de config.py en vez de dejarlo actuar
+      # (visto en vivo: WHISPER_DEVICE="" hizo que ctranslate2 rechazara
+      # "unsupported device " al arrancar). Los defaults de aquí deben
+      # coincidir con los de config.py.
+      WHISPER_MODEL_NAME: ${WHISPER_MODEL_NAME:-small}
+      WHISPER_DEVICE: ${WHISPER_DEVICE:-cpu}
+      WHISPER_COMPUTE_TYPE: ${WHISPER_COMPUTE_TYPE:-int8}
+      WHISPER_LANGUAGE: ${WHISPER_LANGUAGE:-es}
+      WHISPER_BEAM_SIZE: ${WHISPER_BEAM_SIZE:-5}
+
+      ADMIN_USERNAME: ${ADMIN_USERNAME}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      JWT_ALGORITHM: ${JWT_ALGORITHM}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES}
+
+      CORS_ORIGINS: ${CORS_ORIGINS}
+
+      # El único "proxy" real delante del backend es el contenedor de
+      # nginx de este mismo compose — nunca el navegador del usuario. Se
+      # confía en todo el subnet fijo definido abajo (networks.default.
+      # ipam) en vez de una IP de contenedor exacta, porque esa IP no
+      # está garantizada estable entre reconstrucciones. Sin esto, el
+      # limitador de solicitudes no puede distinguir la IP real de cada
+      # usuario — ver rate_limit.py.
+      TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-172.28.0.0/24}
+      RATE_LIMIT_ANALYSIS_REQUESTS: ${RATE_LIMIT_ANALYSIS_REQUESTS}
+      RATE_LIMIT_ANALYSIS_WINDOW_SECONDS: ${RATE_LIMIT_ANALYSIS_WINDOW_SECONDS}
+      RATE_LIMIT_AUDIO_REQUESTS: ${RATE_LIMIT_AUDIO_REQUESTS}
+      RATE_LIMIT_AUDIO_WINDOW_SECONDS: ${RATE_LIMIT_AUDIO_WINDOW_SECONDS}
+      RATE_LIMIT_AUTH_REQUESTS: ${RATE_LIMIT_AUTH_REQUESTS}
+      RATE_LIMIT_AUTH_WINDOW_SECONDS: ${RATE_LIMIT_AUTH_WINDOW_SECONDS}
+
+      AUDIO_STORAGE_PATH: /app/storage/audios
+      TRANSCRIPTION_STORAGE_PATH: /app/storage/transcriptions
+      SUMMARY_STORAGE_PATH: /app/storage/summaries
+
+    volumes:
+      - ./storage:/app/storage
+
+    # Not published to the host: only the frontend's nginx reaches it,
+    # over the internal Compose network, and proxies /api/* to it.
+    expose:
+      - "8000"
+
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # "" = call the API on the same origin (nginx proxies /api/* to
+        # the backend service, see frontend/nginx.conf).
+        VITE_API_URL: ""
+
+    image: prospectia-frontend
+    container_name: prospectia-frontend
+    restart: unless-stopped
+
+    depends_on:
+      backend:
+        condition: service_healthy
+
+    # Override HTTP_PORT in .env if 80 is already taken on the host —
+    # nginx inside the container always listens on 80, only the published
+    # host-side port changes.
+    ports:
+      - "${HTTP_PORT:-80}:80"
+
+
+volumes:
+  postgres_data:
+
+
+networks:
+  # Subnet fijo para que TRUSTED_PROXY_IPS (arriba, en el backend) pueda
+  # confiar en el rango completo en vez de una IP de contenedor exacta —
+  # la IP que Docker le asigna a nginx dentro del rango por default no
+  # está garantizada estable entre reconstrucciones.
+  default:
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24

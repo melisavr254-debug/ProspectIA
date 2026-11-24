@@ -50,6 +50,8 @@ function validateCompany(value) {
 }
 
 function validatePhone(value) {
+  if (!normalize(value)) return { value: "", error: "" };
+
   const result = validateSafeText(value, "El teléfono");
   if (result.error) return result;
 
@@ -61,6 +63,28 @@ function validatePhone(value) {
     return { ...result, error: "El teléfono debe tener entre 7 y 15 dígitos; + solo se permite al inicio." };
   }
   return result;
+}
+
+// Valida un solo campo del formulario de llamada — usado por el wizard de
+// un paso a la vez (CallQuickForm), donde cada paso solo conoce su propio
+// campo. Misma lógica que validateCallForm, sin repetir las reglas.
+export function validateCallField(key, value) {
+  switch (key) {
+    case "prospect_name":
+      return validatePersonName(value, "El nombre del prospecto");
+    case "phone":
+      return validatePhone(value);
+    case "company":
+      return validateCompany(value);
+    case "initial_notes":
+      return normalize(value)
+        ? validateSafeText(value, "Las observaciones iniciales")
+        : { value: "", error: "" };
+    case "call_datetime":
+      return { value: value || "", error: "" };
+    default:
+      return { value, error: "" };
+  }
 }
 
 export function validateCallForm(formData) {
@@ -86,10 +110,22 @@ export function validateCallForm(formData) {
   };
 }
 
+// Mirrors _USERNAME_PATTERN in backend/app/utils/input_validation.py — a
+// plain username, or an email address, 3-50 characters either way. Keep
+// both in sync; this only saves a round trip, the backend is what
+// actually enforces it.
+const USERNAME_OR_EMAIL = new RegExp(
+  "^(?:[A-Za-z0-9][A-Za-z0-9_.-]{2,49}|" +
+    "[A-Za-z0-9][A-Za-z0-9_.-]{1,48}@" +
+    "[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?" +
+    "(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+)$",
+  "u"
+);
+
 export function validateLoginForm(username, password) {
   const user = validateSafeText(username, "El usuario");
   if (user.error) return user;
-  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{2,49}$/u.test(user.value)) {
+  if (!USERNAME_OR_EMAIL.test(user.value)) {
     return { ...user, error: "El usuario tiene un formato no válido." };
   }
   if (!password || password.length > 128 || CONTROL_OR_FORMAT.test(password)) {

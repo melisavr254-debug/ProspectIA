@@ -89,6 +89,7 @@ Analiza la llamada y entrega un objeto JSON válido que incluya:
 12. Resumen ejecutivo para lectura en pantalla.
 13. Resumen completo preparado para copiar al CRM.
 14. Próxima acción sugerida.
+15. Notas para el siguiente contacto: información que el prospecto compartió y que no forma parte de la calificación, pero que es útil para retomar el contacto más adelante (por ejemplo, que estará de viaje, una fecha o mejor horario para llamarlo, un cambio de número o de interlocutor, una objeción fuera del scoring, etc.). Esto aplica sin importar si la llamada resultó evaluable o no.
 
 Entrega exactamente un JSON válido, sin explicaciones adicionales, sin texto fuera del objeto JSON y sin markdown.
 
@@ -121,7 +122,8 @@ Ejemplo de estructura esperada:
   "preguntas_evaluadas": [],
   "resumen_ejecutivo": "",
   "resumen_para_crm": "",
-  "proxima_accion": ""
+  "proxima_accion": "",
+  "notas_seguimiento": []
 }
 ```
 
@@ -821,7 +823,8 @@ Usa exactamente esta estructura JSON:
   },
   "resumen_general": "",
   "proxima_accion_sugerida": "",
-  "resumen_para_crm": ""
+  "resumen_para_crm": "",
+  "notas_seguimiento": []
 }
 ```
 
@@ -867,9 +870,14 @@ RESUMEN GENERAL
 
 PRÓXIMA ACCIÓN SUGERIDA
 ...
+
+NOTAS PARA SIGUIENTE CONTACTO
+- ...
 ```
 
 Si `red_flags` está vacío, escribe exactamente `No se identificaron Red Flags en esta llamada.` en esa sección.
+
+Si `notas_seguimiento` está vacío, omite por completo la sección `NOTAS PARA SIGUIENTE CONTACTO` (no la incluyas con un placeholder).
 
 
 ---
@@ -892,6 +900,28 @@ No agregues información que no aparezca en la transcripción.
 
 ---
 
+## [NOTAS PARA SIGUIENTE CONTACTO — `notas_seguimiento`]
+
+Objetivo: capturar información mencionada por el prospecto que no es parte de la calificación (no suma ni resta puntos), pero que sí importa para retomar el contacto más adelante.
+
+Ejemplos de lo que sí va aquí:
+
+* Que el prospecto estará de viaje, de vacaciones o fuera de la oficina, y cuándo regresa.
+* Una fecha, día u horario concreto en el que prefiere que lo contacten.
+* Que hay que hablar con otra persona (cambio de interlocutor, otro decisor, etc.).
+* Un cambio de número, correo o medio de contacto preferido.
+* Una objeción, duda o comentario relevante para el siguiente contacto que no corresponde a ninguna de las 15 preguntas de calificación.
+
+Ejemplos de lo que NO va aquí (eso ya se evalúa en las 15 preguntas o en el resto del JSON): señales de calificación (problema, urgencia, presupuesto, decisión, etc.), relleno conversacional sin valor para el siguiente contacto, o información ya cubierta de forma más completa en `resumen_general` o `resumen_para_crm`.
+
+Reglas:
+
+1. Completa este campo sin importar si `llamada_evaluable` es `true` o `false` — precisamente en una llamada no evaluable suele ser la única información aprovechable.
+2. Cada elemento del array debe ser un string breve y directo (una idea por elemento), basado únicamente en lo dicho explícitamente en la transcripción. No inventes ni infieras más allá de lo razonable.
+3. Si no se mencionó nada relevante para el siguiente contacto, deja el array vacío `[]`. No fuerces una nota si no hay nada que decir.
+
+---
+
 ## [1️⃣3️⃣ REGLAS PARA `resumen_para_crm`]
 
 El campo `resumen_para_crm` debe estar en texto plano, listo para copiarse al CRM. El formato depende de si la llamada es evaluable o no.
@@ -909,6 +939,7 @@ Incluye estas secciones, en este orden y con estos títulos exactos:
 7. `CALIFICACIÓN DE COBERTURA DEL SETTER`
 8. `RESUMEN GENERAL`
 9. `PRÓXIMA ACCIÓN SUGERIDA`
+10. `NOTAS PARA SIGUIENTE CONTACTO` — solo si `notas_seguimiento` no está vacío. Si está vacío, omite esta sección por completo (no escribas el encabezado con "Ninguna").
 
 Reglas de formato:
 
@@ -924,10 +955,11 @@ Debe incluir explícitamente: diagnóstico, puntuación total, cobertura del set
 
 ### Caso B — Llamada NO evaluable (`"llamada_evaluable": false`)
 
-Estos leads no reciben seguimiento comercial adicional, así que el resumen debe ser mínimo. Incluye **únicamente** estas dos secciones:
+Estos leads no reciben seguimiento comercial adicional, así que el resumen debe ser mínimo. Incluye **únicamente** estas secciones:
 
 1. Datos de identificación.
 2. Diagnóstico del prospecto: la etiqueta `"Información insuficiente – Llamada no evaluable"` (o `"No evaluable — Requiere revisión manual"` en el caso de contenido inapropiado) y el motivo (`motivo_no_evaluable`).
+3. `NOTAS PARA SIGUIENTE CONTACTO` — solo si `notas_seguimiento` no está vacío. Aunque la llamada no se pueda calificar, esta es con frecuencia la única información aprovechable, así que no la omitas si existe.
 
 **No incluyas** puntuación, puntuación por filtro, Green/Red Flags, preguntas no realizadas, cobertura del setter, resumen general ni próxima acción sugerida — ninguno de estos campos aporta valor si el lead no se va a retomar.
 
@@ -953,3 +985,4 @@ Estas comprobaciones son internas y NO deben aparecer en la respuesta:
 11. Cuando no hay evidencia, la evidencia dice: "No se mencionó en la llamada".
 12. No hay texto fuera del JSON.
 13. No se inventó información.
+14. `notas_seguimiento` es un array de strings (puede estar vacío) y se evaluó sin importar el valor de `llamada_evaluable`. Ningún elemento repite contenido que ya corresponde a la calificación.

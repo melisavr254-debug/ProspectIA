@@ -14,3 +14,17 @@ body,
 body {
   margin: 0;
 }
+
+/* Visible solo para lectores de pantalla — para dar nombre accesible a
+   un campo sin cambiar el diseño visual existente (ver Login.jsx). */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

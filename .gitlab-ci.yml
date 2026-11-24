@@ -1,0 +1,80 @@
+# Pipeline desactivado temporalmente: el único runner registrado
+# ("oficina") corre en modo shell sobre un host cuya red/pip/node están
+# rotos de formas que no se pueden arreglar desde este archivo (ver
+# historial de commits de este archivo para el detalle de cada intento —
+# Python 2 en vez de 3, sin apt-get, sin npm, y un índice de pip que ni
+# forzando pypi.org/simple resuelve versiones actuales). No bloquea nada:
+# el despliegue sigue siendo manual (`docker compose up -d --build` en el
+# servidor), este pipeline es solo una red de seguridad de tests.
+#
+# Para reactivarlo: borra este bloque `workflow` una vez que alguien con
+# acceso a esa máquina revise por qué su red no llega al PyPI real y le
+# instale Node.js (o, mejor, se cambie el runner a executor docker, que
+# es lo que `image:` en cada job de abajo ya está esperando).
+workflow:
+  rules:
+    - when: never
+
+stages:
+  - test
+
+backend-tests:
+  stage: test
+  # `image:` only takes effect if the runner uses the docker/kubernetes
+  # executor. The "oficina" runner is currently registered as `shell`, so
+  # this is ignored and the job runs directly on the runner's own Python —
+  # hence `python3` (not the bare `python`/`pip`, which resolve to the
+  # host's leftover Python 2). ffmpeg is intentionally not installed here:
+  # it's only needed at runtime for actual audio transcription, which the
+  # test suite doesn't exercise.
+  image: python:3.12-slim
+  rules:
+    - changes:
+        - backend/**/*
+        - .gitlab-ci.yml
+  before_script:
+    - cd backend
+    # --index-url overrides whatever package index this host's pip is
+    # configured with by default (it only sees anyio up to 4.12.1, while
+    # requirements.txt pins 4.14.1, which does exist on the real PyPI) —
+    # go straight to pypi.org instead of relying on that default.
+    - python3 -m pip install --quiet --index-url https://pypi.org/simple -r requirements.txt
+  script:
+    - python3 -m pytest tests/ -v
+  cache:
+    key: pip-$CI_COMMIT_REF_SLUG
+    paths:
+      - .cache/pip
+  variables:
+    PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+
+frontend-build:
+  stage: test
+  # Same shell-executor situation as backend-tests, but worse: this host
+  # has no node/npm at all (not just a version mismatch), so `image:` can't
+  # even be approximated with a system binary. Download the official
+  # portable Node build (no root, no package manager) and use it just for
+  # this job instead.
+  image: node:22-slim
+  rules:
+    - changes:
+        - frontend/**/*
+        - .gitlab-ci.yml
+  variables:
+    NODE_VERSION: "22.11.0"
+    NODE_DIST: "node-v22.11.0-linux-x64"
+  before_script:
+    - test -x "$CI_PROJECT_DIR/$NODE_DIST/bin/node" || (curl -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/${NODE_DIST}.tar.xz" && tar -xf "${NODE_DIST}.tar.xz")
+    - export PATH="$CI_PROJECT_DIR/$NODE_DIST/bin:$PATH"
+    - node -v && npm -v
+    - cd frontend
+    - npm ci
+  script:
+    - export PATH="$CI_PROJECT_DIR/$NODE_DIST/bin:$PATH"
+    - npm run lint
+    - npm run build
+  cache:
+    key: node-$NODE_VERSION
+    paths:
+      - $NODE_DIST/
+      - frontend/node_modules

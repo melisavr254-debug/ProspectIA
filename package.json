@@ -1,0 +1,17 @@
+{
+  "name": "prospectia",
+  "version": "1.0.0",
+  "description": "**ProspectIA** es una aplicación web que automatiza la creación de resúmenes de llamadas telefónicas del área de ventas mediante inteligencia artificial. El sistema forma parte del proyecto de residencia profesional:",
+  "main": "index.js",
+  "scripts": {},
+  "repository": {
+    "type": "git",
+    "url": "https://gitlab.openpyme.mx/melisa.victoriano/prospectia.git"
+  },
+  "keywords": [],
+  "type": "commonjs",
+  "devDependencies": {
+    "@playwright/test": "^1.64.0",
+    "@types/node": "^26.6.5"
+  }
+}

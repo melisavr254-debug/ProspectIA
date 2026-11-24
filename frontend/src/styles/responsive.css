@@ -1,0 +1,667 @@
+/* =========================================================
+   RESPONSIVE GLOBAL — AJUSTES FINALES
+   ========================================================= */
+
+@media (max-width: 980px) {
+  html,
+  body,
+  #root {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  .app-shell {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .main-area {
+    width: 100%;
+    min-width: 0;
+    margin-left: 0;
+    padding-top: 76px;
+  }
+
+  .page-grid,
+  .main-column,
+  .content-card {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .page-grid {
+    width: 100%;
+  }
+
+  .content-card {
+    overflow: hidden;
+  }
+
+  .topbar,
+  .card-title-row {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .topbar h1,
+  .topbar p,
+  .content-card h2,
+  .content-card p {
+    overflow-wrap: anywhere;
+  }
+
+  .form-grid {
+    width: 100%;
+  }
+
+  .call-form input,
+  .call-form textarea,
+  .call-form select {
+    max-width: 100%;
+  }
+
+  .audio-preview,
+  .audio-preview audio,
+  .protected-audio-player {
+    max-width: 100%;
+  }
+}
+
+
+/* =========================================================
+   RESULTADO IA — RESPONSIVE
+   ========================================================= */
+
+@media (max-width: 900px) {
+  .summary-overview {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .overview-diagnosis-card,
+  .overview-score-card,
+  .analysis-interpretation {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .filter-cards {
+    grid-template-columns: 1fr;
+    width: 100%;
+  }
+
+  .filter-card {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .question-list {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .question-item {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .question-item-heading {
+    flex-wrap: wrap;
+  }
+
+  .expandable-list-card {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .flag-detail-list {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .flag-detail-item {
+    display: block;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .flag-detail-code {
+    min-width: 0;
+  }
+
+  .flag-detail-classification {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .analysis-actions {
+    flex-shrink: 0;
+  }
+}
+
+
+/* =========================================================
+   TABLET
+   ========================================================= */
+
+@media (max-width: 768px) {
+  .summary-overview {
+    gap: 10px;
+  }
+
+  .overview-diagnosis-card,
+  .overview-score-card {
+    padding: 16px;
+  }
+
+  .score-large {
+    font-size: 42px;
+  }
+
+  .analysis-interpretation {
+    padding: 14px 16px;
+    line-height: 1.55;
+  }
+
+  .filter-card {
+    padding: 16px;
+  }
+
+  .expandable-card-toggle {
+    gap: 8px;
+  }
+
+  .question-item {
+    padding: 12px;
+  }
+
+  .flag-card {
+    padding: 16px;
+  }
+
+  .executive-summary-card,
+  .next-step-card {
+    padding: 16px;
+  }
+}
+
+
+/* =========================================================
+   MÓVIL
+   ========================================================= */
+
+@media (max-width: 640px) {
+  .main-area {
+    padding: 68px 10px 20px;
+  }
+
+  .topbar {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .topbar h1 {
+    font-size: 23px;
+    line-height: 1.2;
+  }
+
+  .topbar p {
+    font-size: 13px;
+  }
+
+  .page-grid {
+    gap: 12px;
+  }
+
+  .content-card {
+    padding: 14px;
+    border-radius: 14px;
+  }
+
+  .card-title-row {
+    align-items: flex-start;
+  }
+
+  .analysis-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .icon-action-btn {
+    width: 42px;
+    height: 42px;
+  }
+
+  .summary-dashboard {
+    gap: 10px;
+  }
+
+  .summary-overview {
+    gap: 10px;
+  }
+
+  .overview-diagnosis-card,
+  .overview-score-card {
+    padding: 15px;
+    border-radius: 14px;
+  }
+
+  .diagnosis-value {
+    font-size: 20px;
+    flex-wrap: wrap;
+  }
+
+  .score-large {
+    font-size: 40px;
+  }
+
+  .score-label {
+    font-size: 13px;
+  }
+
+  .analysis-interpretation {
+    font-size: 13px;
+    padding: 13px 14px;
+  }
+
+  .filter-card {
+    padding: 14px;
+    border-radius: 14px;
+  }
+
+  .question-list {
+    gap: 10px;
+    margin-top: 14px;
+    padding-top: 12px;
+  }
+
+  .question-item {
+    padding: 11px;
+    border-radius: 10px;
+  }
+
+  .question-item-heading {
+    font-size: 12px;
+  }
+
+  .question-item p,
+  .empty-detail {
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .expandable-list-card {
+    border-radius: 14px;
+  }
+
+  .expandable-card-subtitle {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .flag-detail-item {
+    padding: 0;
+  }
+
+  .flag-detail-question p,
+  .flag-detail-evidence p,
+  .flag-detail-justification p {
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .flag-detail-question span,
+  .flag-detail-evidence span,
+  .flag-detail-justification span {
+    font-size: 10px;
+  }
+
+  .executive-summary-card,
+  .next-step-card {
+    border-radius: 14px;
+  }
+
+  .executive-summary-content {
+    font-size: 13px;
+    line-height: 1.6;
+  }
+}
+
+
+/* =========================================================
+   MÓVIL PEQUEÑO
+   ========================================================= */
+
+@media (max-width: 420px) {
+  .main-area {
+    padding: 68px 8px 16px;
+  }
+
+  .content-card {
+    padding: 12px;
+  }
+
+  .topbar h1 {
+    font-size: 21px;
+  }
+
+  .topbar p {
+    font-size: 12px;
+  }
+
+  .analysis-actions {
+    gap: 8px;
+  }
+
+  .icon-action-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+  }
+
+  .score-large {
+    font-size: 36px;
+  }
+
+  .diagnosis-value {
+    font-size: 18px;
+  }
+
+  .filter-card {
+    padding: 12px;
+  }
+
+  .expandable-card-toggle {
+    font-size: 13px;
+  }
+
+  .flag-card {
+    padding: 12px;
+  }
+}
+/* =========================================================
+   FIX FINAL — RESULTADO IA EN MÓVIL
+   ========================================================= */
+
+@media (max-width: 900px) {
+
+  .filter-cards {
+    display: grid;
+    grid-template-columns: 1fr !important;
+    width: 100%;
+    max-width: 100%;
+    gap: 10px;
+  }
+
+  .filter-card {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .filter-card,
+  .filter-card *,
+  .question-list,
+  .question-item {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .question-item {
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+
+  /* =======================================================
+     TARJETAS GREEN / RED / PREGUNTAS / INFORMACIÓN
+     ======================================================= */
+
+  .expandable-card-main {
+    min-width: 0;
+  }
+
+  .expandable-card-title {
+    flex: 1;
+  }
+
+  .expandable-card-subtitle {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  /* =======================================================
+     DETALLE DE FLAGS
+     ======================================================= */
+
+  .flag-detail-list {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .flag-detail-item {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    display: block;
+
+    overflow-wrap: anywhere;
+  }
+
+  .flag-detail-header {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .flag-detail-code {
+    min-width: 0;
+  }
+
+  .flag-detail-classification {
+    max-width: 100%;
+  }
+
+  /* =======================================================
+     TEXTO DE EVIDENCIA / JUSTIFICACIÓN
+     ======================================================= */
+
+  .flag-detail-question,
+  .flag-detail-evidence,
+  .flag-detail-justification {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .flag-detail-question p,
+  .flag-detail-evidence p,
+  .flag-detail-justification p {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  /* =======================================================
+     RESULTADO IA
+     ======================================================= */
+
+  .summary-overview {
+    display: grid;
+    grid-template-columns: 1fr;
+    width: 100%;
+    max-width: 100%;
+    gap: 10px;
+  }
+
+  .overview-diagnosis-card,
+  .overview-score-card,
+  .analysis-interpretation {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .analysis-interpretation {
+    overflow-wrap: anywhere;
+  }
+}
+
+
+/* =========================================================
+   MÓVIL PEQUEÑO
+   ========================================================= */
+
+@media (max-width: 480px) {
+
+  .filter-cards {
+    grid-template-columns: 1fr !important;
+  }
+
+  .filter-card {
+    padding: 14px;
+    border-radius: 14px;
+  }
+
+  .expandable-list-card {
+    padding: 14px;
+    border-radius: 14px;
+  }
+
+  .expandable-card-toggle {
+    gap: 5px;
+  }
+
+  .expandable-card-title {
+    gap: 8px;
+  }
+
+  .expandable-card-title strong {
+    font-size: 13px;
+  }
+
+  .expandable-card-subtitle {
+    font-size: 12px;
+  }
+}
+
+/* =========================================================
+   LOGIN — RESPONSIVE
+   ========================================================= */
+
+@media (max-width: 640px) {
+  .login-page {
+    min-height: 100dvh;
+    width: 100%;
+    padding: 20px 16px;
+    overflow-x: hidden;
+  }
+
+  .login-card {
+    width: 100%;
+    max-width: 430px;
+    padding: 32px 24px 30px;
+    border-radius: 26px;
+  }
+
+  .login-card h1 {
+    font-size: 2.25rem;
+    line-height: 1.1;
+  }
+
+  .login-badge {
+    margin-top: 12px;
+    font-size: 13px;
+    padding: 9px 18px;
+    border-radius: 999px;
+  }
+
+  .login-card p {
+    margin: 18px 0 26px;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+
+  .login-form {
+    gap: 14px;
+  }
+
+  .login-form input {
+    width: 100%;
+    min-width: 0;
+    padding: 15px 16px;
+    border-radius: 14px;
+    font-size: 16px;
+  }
+
+  .login-form > button[type="submit"] {
+    width: 100%;
+    padding: 15px;
+    border-radius: 14px;
+    font-size: 16px;
+  }
+
+  .login-remember {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    width: 100%;
+    margin: 2px 0;
+    font-size: 14px;
+  }
+
+  .login-remember input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+    flex: 0 0 20px;
+    margin: 0;
+  }
+
+  .password-input-wrapper {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .password-input-wrapper input {
+    padding-right: 50px;
+  }
+
+  .login-error {
+    font-size: 13px;
+    line-height: 1.4;
+  }
+}
+
+
+/* =========================================================
+   LOGIN — TELÉFONOS PEQUEÑOS
+   ========================================================= */
+
+@media (max-width: 380px) {
+  .login-page {
+    padding: 16px 12px;
+  }
+
+  .login-card {
+    padding: 28px 20px 26px;
+    border-radius: 24px;
+  }
+
+  .login-card h1 {
+    font-size: 2rem;
+  }
+
+  .login-card p {
+    font-size: 14px;
+    margin: 16px 0 22px;
+  }
+
+  .login-form input {
+    padding: 14px;
+  }
+
+  .login-form > button[type="submit"] {
+    padding: 14px;
+  }
+}
