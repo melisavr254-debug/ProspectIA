@@ -1,6 +1,12 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from app.database import test_database_connection
+
+from app.config import ENABLE_DB_CHECK, get_cors_origins
+from app.database.connection import test_database_connection
+from app.routes.calls import router as calls_router
+from app.routes.auth import router as auth_router
+from app.routes.admin import router as admin_router
+from app.security.rate_limit import RateLimitMiddleware
 
 app = FastAPI(
     title="ProspectIA API",
@@ -10,11 +16,25 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
-    allow_credentials=True,
+    allow_origins=get_cors_origins(),
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Added after CORS so browser clients also receive CORS headers on a 429 response.
+app.add_middleware(RateLimitMiddleware)
+
+app.include_router(calls_router)
+app.include_router(auth_router)
+app.include_router(admin_router)
+
+@app.get("/")
+def root():
+    return {
+        "message": "API de ProspectIA funcionando correctamente"
+    }
+
 
 @app.get("/health")
 def health_check():
@@ -23,6 +43,9 @@ def health_check():
         "message": "Backend de ProspectIA funcionando correctamente"
     }
 
+
 @app.get("/db-check")
 def db_check():
+    if not ENABLE_DB_CHECK:
+        raise HTTPException(status_code=404, detail="No encontrado")
     return test_database_connection()

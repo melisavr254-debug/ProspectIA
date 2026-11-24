@@ -1,0 +1,428 @@
+import { useState } from "react";
+import { API_URL } from "../config/api";
+import { getRole, getToken, getUsername } from "../utils/auth";
+
+export default function AccountSettings({ onManageUsers }) {
+  const username = getUsername();
+  const role = getRole();
+  const isAdmin = role === "admin";
+
+  const [showPasswordForm, setShowPasswordForm] = useState(false);
+
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
+  const [form, setForm] = useState({
+    current_password: "",
+    new_password: "",
+    confirm_password: "",
+  });
+
+  const [message, setMessage] = useState("");
+  const [messageType, setMessageType] = useState("info");
+  const [saving, setSaving] = useState(false);
+
+  const handleChange = (event) => {
+    const { name, value } = event.target;
+
+    setForm((current) => ({
+      ...current,
+      [name]: value,
+    }));
+  };
+
+  const handlePasswordChange = async (event) => {
+    event.preventDefault();
+
+    setMessage("");
+
+    if (form.new_password !== form.confirm_password) {
+      setMessageType("danger");
+      setMessage("Las nuevas contraseñas no coinciden.");
+      return;
+    }
+
+    if (form.new_password.length < 12) {
+      setMessageType("danger");
+      setMessage("La nueva contraseña debe tener al menos 12 caracteres.");
+      return;
+    }
+
+    try {
+      setSaving(true);
+
+      const response = await fetch(
+        `${API_URL}/api/auth/password`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${getToken()}`,
+          },
+          body: JSON.stringify({
+            current_password: form.current_password,
+            new_password: form.new_password,
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data?.detail ||
+            "No se pudo actualizar la contraseña."
+        );
+      }
+
+      setForm({
+        current_password: "",
+        new_password: "",
+        confirm_password: "",
+      });
+
+      setShowPasswordForm(false);
+      setMessageType("success");
+      setMessage("Contraseña actualizada correctamente.");
+    } catch (error) {
+      setMessageType("danger");
+      setMessage(
+        error?.message ||
+          "No se pudo actualizar la contraseña."
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section className="settings-section">
+
+      <div className="settings-section-header">
+        <div>
+          <span className="dashboard-eyebrow">
+            CONFIGURACIÓN
+          </span>
+
+          <h2>Mi cuenta</h2>
+
+          <p>
+            Consulta tu cuenta y administra tu seguridad.
+          </p>
+        </div>
+      </div>
+
+      {message && (
+        <div className={`settings-${messageType}`}>
+          {message}
+        </div>
+      )}
+
+      <div className="account-card">
+
+        <div className="account-card-header">
+          <div className="account-avatar">
+            {username.charAt(0).toUpperCase()}
+          </div>
+
+          <div>
+            <span className="account-label">
+              Usuario
+            </span>
+
+            <strong className="account-username">
+              {username}
+            </strong>
+          </div>
+        </div>
+
+        <div className="account-details">
+
+          <div className="account-detail">
+            <span>Rol</span>
+            <strong>
+              {isAdmin ? "Administrador" : "Setter"}
+            </strong>
+          </div>
+
+          <div className="account-detail">
+            <span>Estado</span>
+
+            <strong className="account-active">
+              <span className="user-status-dot" />
+              Activo
+            </strong>
+          </div>
+
+        </div>
+
+      </div>
+
+      <div className="settings-subsection">
+
+        <div className="settings-subsection-header">
+          <div>
+            <h3>Seguridad</h3>
+
+            <p>
+              Cambia tu contraseña para mantener segura
+              tu cuenta.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            className="settings-primary-button"
+            onClick={() =>
+              setShowPasswordForm((value) => !value)
+            }
+          >
+            {showPasswordForm
+              ? "Cancelar"
+              : "Cambiar contraseña"}
+          </button>
+        </div>
+
+        {showPasswordForm && (
+          <form
+            className="password-change-form"
+            onSubmit={handlePasswordChange}
+          >
+
+            <div className="user-form-field">
+              <label htmlFor="current_password">
+                Contraseña actual
+              </label>
+
+              <div className="password-input-wrapper">
+                <input
+                    id="current_password"
+                    name="current_password"
+                    type={showCurrentPassword ? "text" : "password"}
+                    value={form.current_password}
+                    onChange={handleChange}
+                    maxLength={128}
+                    required
+                    autoComplete="current-password"
+                  />
+
+                <button
+                  type="button"
+                  className="password-toggle"
+                  onClick={() =>
+                    setShowCurrentPassword((current) => !current)
+                  }
+                  aria-label={
+                    showCurrentPassword
+                      ? "Ocultar contraseña"
+                      : "Mostrar contraseña"
+                  }
+                >
+                  <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    xmlns="http://www.w3.org/2000/svg"
+                  >
+                    {showCurrentPassword ? (
+                      <>
+                        <path
+                          d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                        <circle
+                          cx="12"
+                          cy="12"
+                          r="3"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                        />
+                      </>
+                    ) : (
+                      <>
+                        <path
+                          d="M3 3l18 18"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                        />
+                        <path
+                          d="M10.6 5.2A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a18.4 18.4 0 0 1-3.1 3.8M6.2 6.2C3.5 8.1 2 12 2 12s3.5 7 10 7c1.8 0 3.3-.5 4.6-1.2"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </>
+                    )}
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div className="user-form-field">
+              <label htmlFor="new_password">
+                Nueva contraseña
+              </label>
+
+              <div className="password-input-wrapper">
+                <input
+                  id="new_password"
+                  name="new_password"
+                  type={showNewPassword ? "text" : "password"}
+                  value={form.new_password}
+                  onChange={handleChange}
+                  minLength={12}
+                  maxLength={128}
+                  required
+                  autoComplete="new-password"
+                />
+
+                <button
+                  type="button"
+                  className="password-toggle"
+                  onClick={() =>
+                    setShowNewPassword((current) => !current)
+                  }
+                  aria-label={
+                    showNewPassword
+                      ? "Ocultar contraseña"
+                      : "Mostrar contraseña"
+                  }
+                >
+                  <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    xmlns="http://www.w3.org/2000/svg"
+                  >
+                    {showNewPassword ? (
+                      <>
+                        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" stroke="currentColor" strokeWidth="1.8"/>
+                        <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.8"/>
+                      </>
+                    ) : (
+                      <>
+                        <path d="M3 3l18 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/>
+                        <path d="M10.6 5.2A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a18.4 18.4 0 0 1-3.1 3.8M6.2 6.2C3.5 8.1 2 12 2 12s3.5 7 10 7c1.8 0 3.3-.5 4.6-1.2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/>
+                      </>
+                    )}
+                  </svg>
+                </button>
+            </div>
+            </div>
+
+            <div className="user-form-field">
+              <label htmlFor="confirm_password">
+                Confirmar nueva contraseña
+              </label>
+
+              <div className="password-input-wrapper">
+                <input
+                  id="confirm_password"
+                  name="confirm_password"
+                  type={showConfirmPassword ? "text" : "password"}
+                  value={form.confirm_password}
+                  onChange={handleChange}
+                  minLength={12}
+                  maxLength={128}
+                  required
+                  autoComplete="new-password"
+                />
+
+                <button
+                  type="button"
+                  className="password-toggle"
+                  onClick={() =>
+                    setShowConfirmPassword((current) => !current)
+                  }
+                  aria-label={
+                    showConfirmPassword
+                      ? "Ocultar contraseña"
+                      : "Mostrar contraseña"
+                  }
+                >
+                  <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    xmlns="http://www.w3.org/2000/svg"
+                  >
+                    {showConfirmPassword ? (
+                      <>
+                        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" stroke="currentColor" strokeWidth="1.8"/>
+                        <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.8"/>
+                      </>
+                    ) : (
+                      <>
+                        <path d="M3 3l18 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/>
+                        <path d="M10.6 5.2A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a18.4 18.4 0 0 1-3.1 3.8M6.2 6.2C3.5 8.1 2 12 2 12s3.5 7 10 7c1.8 0 3.3-.5 4.6-1.2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/>
+                      </>
+                    )}
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <p className="form-help">
+              La contraseña debe tener al menos 12 caracteres.
+            </p>
+
+            <div className="user-form-actions">
+              <button
+                type="submit"
+                className="settings-primary-button"
+                disabled={saving}
+              >
+                {saving
+                  ? "Guardando..."
+                  : "Guardar contraseña"}
+              </button>
+            </div>
+
+          </form>
+        )}
+
+      </div>
+
+      {isAdmin && (
+        <div className="settings-subsection">
+
+          <div className="settings-subsection-header">
+
+            <div>
+              <span className="dashboard-eyebrow">
+                ADMINISTRACIÓN
+              </span>
+
+              <h3>Usuarios</h3>
+
+              <p>
+                Administra las cuentas que tienen acceso
+                a ProspectIA.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              className="settings-primary-button"
+              onClick={onManageUsers}
+            >
+              Gestionar usuarios
+            </button>
+
+          </div>
+
+        </div>
+      )}
+
+    </section>
+  );
+}

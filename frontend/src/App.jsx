@@ -1,14 +1,1029 @@
+import { useEffect, useReducer, useRef, useState } from "react";
+import Sidebar from "./components/Sidebar";
+import Panel from "./components/Panel";
+import WorkflowPanel from "./components/WorkflowPanel";
+import CallRegister from "./components/CallRegister";
+import AudioRecorder from "./components/AudioRecorder";
+import ProtectedAudioPlayer from "./components/ProtectedAudioPlayer";
+import CallHistory from "./components/CallHistory";
+import ExpandableListCard from "./components/ExpandableListCard";
+import Login from "./components/Login";
+import AccountSettings from "./components/AccountSettings";import AdminUsers from "./components/AdminUsers";
+import { API_URL } from "./config/api";
+import {getToken,isAuthenticated,logout,getUsername,getRole,} from "./utils/auth";
+import {classificationClass,createSafeFilename,getAnalysisViewModel,getItemText,} 
+from "./utils/analysis";
+import "./App.css";
+
+const getViewFromPath = (pathname) => {
+  switch (pathname) {
+    case "/":
+    case "/panel":
+      return "panel";
+
+    case "/new-call":
+      return "new-call";
+
+    case "/history":
+      return "history";
+
+    case "/settings":
+      return "settings";
+
+    case "/admin-users":
+      return "admin-users";
+
+    default:
+      if (pathname.startsWith("/history/")) {
+        return "history";
+      }
+
+      return "panel";
+  }
+};
+
+const initialAppState = {
+  currentCall: null,
+  analysisResult: null,
+  isHistoryView: false,
+  sidebarOpen: false,
+  sidebarCollapsed: false,
+  copyStatus: "",
+  showCRMDetails: false,
+  expandedSections: {},
+  currentStep: "register",
+  activeView: getViewFromPath(window.location.pathname),
+  isProcessing: false,
+};
+
+function appReducer(state, action) {
+  if (action.type === "toggleSidebar") {
+    return { ...state, sidebarCollapsed: !state.sidebarCollapsed };
+  }
+  if (action.type === "toggleSection") {
+    return {
+      ...state,
+      expandedSections: {
+        ...state.expandedSections,
+        [action.section]: !state.expandedSections[action.section],
+      },
+    };
+  }
+  if (action.type === "toggleCRMDetails") {
+    return { ...state, showCRMDetails: !state.showCRMDetails };
+  }
+  if (action.type === "historyCallSelected") {
+    return {
+      ...state,
+      currentCall: action.call,
+      analysisResult: action.result,
+      isHistoryView: true,
+      currentStep: "summary",
+      activeView: "history",
+      isProcessing: false,
+      expandedSections: {},
+      showCRMDetails: false,
+    };
+  }
+  if (action.type === "resetCall") {
+    return {
+      ...state,
+      currentCall: null,
+      analysisResult: null,
+      isHistoryView: false,
+      currentStep: "register",
+      activeView: action.view,
+      isProcessing: false,
+      expandedSections: {},
+      showCRMDetails: false,
+    };
+  }
+  if (action.type === "callCreated") {
+    return {
+      ...state,
+      currentCall: action.call,
+      analysisResult: null,
+      isHistoryView: false,
+      currentStep: "record",
+      activeView: "new-call",
+      isProcessing: false,
+      expandedSections: {},
+      showCRMDetails: false,
+    };
+  }
+  if (action.type === "analysisReady") return { ...state, isProcessing: false, analysisResult: action.result, expandedSections: {}, showCRMDetails: false, currentStep: "summary" };
+  if (action.type === "processingStarted") return { ...state, isProcessing: true, currentStep: "process" };
+  return { ...state, [action.type]: action.value };
+}
+
+const getCallIdFromPath = (pathname) => {
+  const match = pathname.match(/^\/history\/(\d+)$/);
+  return match ? Number(match[1]) : null;
+};
+
 function App() {
+
+  const [state, dispatch] = useReducer(
+  appReducer,
+      {
+        ...initialAppState,
+        activeView: getViewFromPath(window.location.pathname),
+      }
+    );
+
+  const {
+    currentCall,
+    analysisResult,
+    isHistoryView,
+    sidebarOpen,
+    sidebarCollapsed,
+    copyStatus,
+    showCRMDetails,
+    expandedSections,
+    currentStep,
+    activeView,
+    isProcessing,
+  } = state;
+
+
+const viewPaths = {
+  panel: "/",
+  "new-call": "/new-call",
+  history: "/history",
+  settings: "/settings",
+  "admin-users": "/admin-users",
+};
+
+const navigateTo = (view, { replace = false } = {}) => {
+  const path = viewPaths[view] || "/";
+
+  if (window.location.pathname !== path) {
+    if (replace) {
+      window.history.replaceState({}, "", path);
+    } else {
+      window.history.pushState({}, "", path);
+    }
+  }
+
+  dispatch({
+    type: "activeView",
+    value: view,
+  });
+};
+
+const [authenticated, setAuthenticated] = useState(
+  isAuthenticated()
+);
+
+const username = getUsername();
+const role = getRole();
+const isAdmin = role === "admin";
+
+  const [showUserMenu, setShowUserMenu] = useState(false);
+  const [isRetryingAnalysis, setIsRetryingAnalysis] = useState(false);
+
+const userMenuRef = useRef(null);
+
+const handleLogout = () => {
+  logout();
+
+  window.location.reload();
+};
+
+useEffect(() => {
+  const handleClickOutside = (event) => {
+    if (
+      userMenuRef.current &&
+      !userMenuRef.current.contains(event.target)
+    ) {
+      setShowUserMenu(false);
+    }
+  };
+
+  document.addEventListener(
+    "mousedown",
+    handleClickOutside
+  );
+
+  return () => {
+    document.removeEventListener(
+      "mousedown",
+      handleClickOutside
+    );
+  };
+}, []);
+
+useEffect(() => {
+  const handlePopState = () => {
+    const view = getViewFromPath(window.location.pathname);
+
+    dispatch({
+      type: "activeView",
+      value: view,
+    });
+  };
+
+  window.addEventListener("popstate", handlePopState);
+
+  return () => {
+    window.removeEventListener("popstate", handlePopState);
+  };
+}, []);
+
+const analysisResultRef = useRef(null);
+const handleNewCall = () => {
+  if (isProcessing) {
+    return;
+  }
+
+  dispatch({ type: "resetCall", view: "new-call" });
+
+  if (window.location.pathname !== "/new-call") {
+    window.history.pushState({}, "", "/new-call");
+  }
+};
+
+  const handleToggleSidebar = () => {
+    dispatch({ type: "toggleSidebar" });
+  };
+
+  const handleCopySummary = async () => {
+    const crmSummaryBase = crmSummaryText
+      .replace(/\n(?:PRÓXIMA ACCIÓN SUGERIDA|PRÓXIMA ACCIÓN)\s*[\s\S]*$/i, "")
+      .trim();
+    const summaryText = [
+      crmSummaryBase,
+      summaryGeneralText && `RESUMEN GENERAL\n${summaryGeneralText}`,
+      nextActionText && `PRÓXIMA ACCIÓN SUGERIDA\n${nextActionText}`,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+
+    if (!summaryText) {
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(summaryText);
+      dispatch({ type: "copyStatus", value: "Resumen copiado al portapapeles." });
+    } catch {
+      dispatch({ type: "copyStatus", value: "No se pudo copiar el resumen." });
+    }
+
+    window.setTimeout(() => {
+      dispatch({ type: "copyStatus", value: "" });
+    }, 2500);
+  };
+
+  const handleDownloadTranscription = async () => {
+    const transcriptionUrl = analysisResult?.transcription_download_url;
+    if (!transcriptionUrl) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`${API_URL}${transcriptionUrl}`, {
+      headers: {
+      Authorization: `Bearer ${getToken()}`,
+      },
+    });
+      if (!response.ok) {
+        throw new Error("No se pudo descargar la transcripción.");
+      }
+
+      const text = await response.text();
+      const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const callDateSource =
+        currentCall?.call_datetime || currentCall?.created_at || currentCall?.createdAt;
+      const downloadDate = (() => {
+        const parsed = callDateSource ? new Date(callDateSource) : new Date();
+        if (Number.isNaN(parsed.getTime())) {
+          return new Date().toISOString().slice(0, 10);
+        }
+        return parsed.toISOString().slice(0, 10);
+      })();
+      const fileName = createSafeFilename(currentCall?.prospect_name);
+      link.href = url;
+      link.download = `${fileName}_${downloadDate}.txt`;
+      link.click();
+      URL.revokeObjectURL(url);
+
+      dispatch({ type: "copyStatus", value: "Transcripción descargada." });
+    } catch {
+      dispatch({ type: "copyStatus", value: "No se pudo descargar la transcripción." });
+    }
+
+    window.setTimeout(() => {
+      dispatch({ type: "copyStatus", value: "" });
+    }, 2500);
+  };
+
+  const handleRetryAnalysis = async () => {
+    if (!currentCall?.id || isRetryingAnalysis) {
+      return;
+    }
+
+    setIsRetryingAnalysis(true);
+    dispatch({ type: "copyStatus", value: "Reintentando el análisis…" });
+
+    try {
+      const response = await fetch(`${API_URL}/api/calls/${currentCall.id}/analysis`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${getToken()}`,
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error("No se pudo reintentar el análisis.");
+      }
+
+      const summary = await response.json();
+      dispatch({
+        type: "analysisReady",
+        result: {
+          ...analysisResult,
+          summary,
+          transcription_download_url: `/api/calls/${currentCall.id}/transcription/download`,
+        },
+      });
+      dispatch({
+        type: "copyStatus",
+        value: summary.status === "analyzed"
+          ? "Análisis actualizado correctamente."
+          : summary.message,
+      });
+    } catch (error) {
+      dispatch({
+        type: "copyStatus",
+        value: error?.message || "No se pudo reintentar el análisis.",
+      });
+    } finally {
+      setIsRetryingAnalysis(false);
+    }
+  };
+
+  const handleCallCreated = (call) => {
+    dispatch({ type: "callCreated", call });
+  };
+
+const handleSelectCall = async (callId) => {
+  try {
+    const response = await fetch(`${API_URL}/api/calls/${callId}`, {
+      headers: {
+        Authorization: `Bearer ${getToken()}`,
+      },
+    });
+
+    if (!response.ok) {
+      throw new Error("No se pudo cargar la llamada.");
+    }
+
+const callDetail = await response.json();
+
+window.history.pushState(
+  {},
+  "",
+  `/history/${callId}`
+);
+
+    dispatch({
+      type: "historyCallSelected",
+      call: callDetail,
+      result: {
+        ...callDetail,
+        summary: {
+          status: callDetail.status,
+          summary: callDetail.ai_summary || "",
+          crm_summary: callDetail.crm_summary || "",
+          score: callDetail.ai_score,
+          diagnosis: callDetail.ai_diagnosis,
+          ai_json: callDetail.ai_json,
+        },
+        transcription_download_url:
+          `/api/calls/${callId}/transcription/download`,
+      },
+    });
+  } catch (error) {
+    console.error("Error al cargar la llamada:", error);
+  }
+};
+
+useEffect(() => {
+  const callId = getCallIdFromPath(window.location.pathname);
+
+  if (!callId) {
+    return;
+  }
+
+  void handleSelectCall(callId);
+}, []);
+
+  const handleProcessingStarted = () => {
+    dispatch({ type: "processingStarted" });
+  };
+
+  const handleAnalysisReady = (result) => {
+    dispatch({ type: "analysisReady", result });
+  };
+
+
+
+  // Fetch global total of calls on app start so UI can show it immediately
+
+  const {
+    diagnosisInfo,
+    isEvaluable,
+    scoreTotal,
+    summaryGeneralText,
+    crmSummaryText,
+    nextActionText,
+    executiveSummaryText,
+    evaluatedQuestions,
+    filterScores,
+    greenFlags,
+    redFlags,
+    pendingQuestions,
+    insufficientInfo,
+    coveragePercent,
+    coverageMeta,
+    motivoNoEvaluable,
+  } = getAnalysisViewModel(analysisResult);
+
+  const getQuestionByCode = (code) =>
+  evaluatedQuestions.find(
+    (question) => question?.codigo_pregunta === code
+  ) || null;
+
+  const toggleSection = (section) => {
+    dispatch({ type: "toggleSection", section });
+  };
+
+  const summaryLabelText = summaryGeneralText
+    ? "Resumen general"
+    : crmSummaryText
+    ? "Resumen para CRM"
+    : "Resumen";
+
+  if (!authenticated) {
   return (
-    <main style={{ padding: "2rem", fontFamily: "Arial" }}>
-      <h1>ProspectIA</h1>
-      <p>
-        Prototipo web para el registro y procesamiento de llamadas de ventas.
-      </p>
-      <p>
-        Etapa 4.1: Preparación del entorno y estructura base del prototipo.
-      </p>
+    <Login
+      onLogin={() => setAuthenticated(true)}
+    />
+  );
+}
+
+  return (
+    <div className={`app-shell ${sidebarCollapsed ? "collapsed" : ""}`}>
+      <Sidebar
+        isOpen={sidebarOpen}
+        collapsed={sidebarCollapsed}
+        activeView={activeView}
+        onNavigate={(view) => {
+          if (view === "new-call") {
+            dispatch({ type: "resetCall", view: "new-call" });
+
+            if (window.location.pathname !== "/new-call") {
+              window.history.pushState({}, "", "/new-call");
+            }
+          } else {
+            navigateTo(view);
+          }
+
+          dispatch({ type: "sidebarOpen", value: false });
+        }}
+        onClose={() => dispatch({ type: "sidebarOpen", value: false })}
+        onToggleCollapse={handleToggleSidebar}
+
+      />
+
+      <header className="global-topbar">
+
+        <h2>ProspectIA</h2>
+
+      <div className="topbar-user"
+       ref={userMenuRef}
+      >
+        <button
+          className="user-menu-button"
+          onClick={() => setShowUserMenu(!showUserMenu)}
+        >
+          {username} ▼
+        </button>
+
+        {showUserMenu && (
+          <div className="user-dropdown">
+            <button
+              onClick={() =>
+                dispatch({
+                  type: "activeView",
+                  value: "settings",
+                })
+              }
+            >
+              Configuración
+            </button>
+
+            <button onClick={handleLogout}>
+              Cerrar sesión
+            </button>
+          </div>
+        )}
+      </div>
+      </header>
+
+      <main className={`main-area ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
+        <button
+          type="button"
+          className="mobile-menu-btn"
+          onClick={() => dispatch({ type: "sidebarOpen", value: true })}
+          aria-label="Abrir menú lateral"
+        >
+          ☰
+        </button>
+
+        <div className="page-content">
+          <section
+            className={`page-grid ${
+            activeView !== "new-call" ? "single-column" : ""
+          }`}
+        >
+          <div className="main-column">
+            {activeView === "panel" && (
+              <Panel
+                onNewCall={handleNewCall}
+                onHistory={() => navigateTo("history")}
+                onSettings={() => navigateTo("settings")}
+              />
+            )}
+
+
+            {activeView === "history" && !isHistoryView && (
+              <CallHistory onSelectCall={handleSelectCall} />
+            )}
+
+            {activeView === "settings" && (
+              <AccountSettings
+                onManageUsers={() => navigateTo("admin-users")}
+              />
+            )}
+
+            {activeView === "admin-users" && isAdmin && (
+              <AdminUsers
+                onBack={() => navigateTo("settings")}
+              />
+            )}
+
+            {activeView === "new-call" && !currentCall && (
+  <CallRegister onCallCreated={handleCallCreated} />
+)}
+
+{((activeView === "new-call" && currentCall && !isHistoryView) ||
+  (activeView === "history" && currentCall && isHistoryView)) && (
+              <>
+                {activeView === "history" && isHistoryView && (
+                  <button
+                    type="button"
+                    className="back-to-history-btn"
+                    onClick={() => {
+                      dispatch({
+                        type: "resetCall",
+                        view: "history",
+                      });
+                      navigateTo("history");
+                    }}
+                  >
+                    Volver al historial
+                  </button>
+                )}
+
+                <section className="content-card call-summary">
+                  <div className="card-title-row">
+                    <h2>Detalle de llamada</h2>
+                  </div>
+
+                  <div className="summary-grid">
+                    <p>
+                      <strong>ID:</strong> {currentCall.id}
+                    </p>
+
+                    <p>
+                      <strong>Prospecto:</strong> {currentCall.prospect_name}
+                    </p>
+
+                    <p>
+                      <strong>Teléfono:</strong> {currentCall.phone}
+                    </p>
+
+                    <p>
+                      <strong>Empresa:</strong>{" "}
+                      {currentCall.company || "N/A"}
+                    </p>
+                  </div>
+                </section>
+
+                {isHistoryView ? (
+                  currentCall.audio_filename && (
+                  <section className="content-card recording-card">
+                    <div className="preview-card">
+                      <div className="preview-card-header compact-preview-header">
+                        <div>
+                          <h3>Audio Grabado</h3>
+                        </div>
+                      </div>
+
+                      <ProtectedAudioPlayer
+                        streamUrl={`/api/calls/${currentCall.id}/audio/stream`}
+                        downloadUrl={`/api/calls/${currentCall.id}/audio/download`}
+                        filename={currentCall.audio_filename}
+                      />
+                    </div>
+                  </section>
+                  )
+                ) : (
+                  <AudioRecorder
+                    callId={currentCall.id}
+                    prospectName={currentCall.prospect_name}
+                    onProcessingStarted={handleProcessingStarted}
+                    onAnalysisReady={handleAnalysisReady}
+                  />
+                )}
+
+                {analysisResult?.summary && (
+                  <section className="content-card analysis-result" ref={analysisResultRef}>
+                    <div className="card-title-row">
+                      <div>
+                        <h2>Resultado IA</h2>
+                        <p>
+                          {analysisResult.summary.status === "analysis_failed"
+                            ? "El audio y la transcripción quedaron guardados, pero el análisis no pudo completarse."
+                            : "Revisa el resumen antes de registrarlo en el CRM."}
+                        </p>
+                      </div>
+
+                      <div className="analysis-actions">
+                        <button
+                          type="button"
+                          className="icon-action-btn"
+                          onClick={handleCopySummary}
+                          disabled={!summaryGeneralText && !nextActionText && !crmSummaryText}
+                          aria-label="Copiar resumen"
+                          title="Copiar al CRM"
+                        >
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M9 9H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-2" stroke="#0f172a" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
+                            <rect x="9" y="3" width="11" height="11" rx="2" stroke="#0f172a" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
+                          </svg>
+                        </button>
+
+                        <button
+                          type="button"
+                          className="icon-action-btn"
+                          onClick={handleDownloadTranscription}
+                          disabled={!analysisResult.transcription_download_url}
+                          aria-label="Descargar transcripción"
+                          title="Descargar transcripción"
+                        >
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M12 3v10" stroke="#0f172a" strokeWidth="1.6" strokeLinecap="round"/>
+                            <path d="m8 9 4 4 4-4" stroke="#0f172a" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
+                            <path d="M5 15v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2" stroke="#0f172a" strokeWidth="1.6" strokeLinecap="round"/>
+                          </svg>
+                        </button>
+                      </div>
+                    </div>
+
+                    {copyStatus && (
+                      <p className="copy-feedback">{copyStatus}</p>
+                    )}
+
+                    {analysisResult.summary.status === "analysis_failed" ? (
+                      <div className="summary-grid">
+                        <p>
+                          <strong>Estado:</strong> Pendiente de análisis
+                        </p>
+                        <p>
+                          <strong>Mensaje:</strong> {analysisResult.summary.message}
+                        </p>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={handleRetryAnalysis}
+                          disabled={isRetryingAnalysis}
+                        >
+                          {isRetryingAnalysis ? "Reintentando…" : "Reintentar análisis"}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="summary-dashboard">
+                        {!isEvaluable ? (
+                          <div className="non-evaluable-result">
+                            <div className="non-evaluable-icon" aria-hidden="true">
+                              ⚠
+                            </div>
+
+                            <span className="non-evaluable-badge">
+                              Llamada no evaluable
+                            </span>
+
+                            <h2>No fue posible evaluar al prospecto</h2>
+
+                            <p className="non-evaluable-description">
+                              La información disponible en la transcripción no es suficiente
+                              para generar una evaluación confiable.
+                            </p>
+
+                            <div className="non-evaluable-reason">
+                              <span>Motivo</span>
+                              <p>{motivoNoEvaluable}</p>
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+  <div className="summary-overview">
+    <div className="overview-score-card">
+      <div className="overview-label">Puntuación</div>
+
+      <div className="score-large">
+        {scoreTotal} <small>/ 15</small>
+      </div>
+
+      <div className="score-label">
+        Green Flags identificadas
+      </div>
+    </div>
+
+    {coveragePercent !== null && (
+      <div className="coverage-card">
+        <div className="overview-label">
+          Cobertura
+        </div>
+
+        <div className="coverage-large">
+          {coveragePercent}%
+        </div>
+
+        {coverageMeta && (
+          <div className="coverage-meta">
+            {coverageMeta}
+          </div>
+        )}
+      </div>
+    )}
+  </div>
+
+  <div className="analysis-interpretation">
+    {diagnosisInfo.interpretacion ||
+      "Revisa las señales identificadas antes de registrar la llamada en el CRM."}
+  </div>
+
+  <div className="filter-cards">
+    {filterScores.map(({ name, score, questions }) => {
+      const isExpanded = Boolean(
+        expandedSections[`filter-${name}`]
+      );
+
+      return (
+        <div
+          className={`filter-card ${
+            isExpanded ? "expanded" : ""
+          }`}
+          key={name}
+        >
+          <button
+            type="button"
+            className="expandable-card-toggle"
+            onClick={() =>
+              toggleSection(`filter-${name}`)
+            }
+            aria-expanded={isExpanded}
+          >
+            <span>{name}</span>
+            <strong>{score}/5</strong>
+            <span aria-hidden="true">
+              {isExpanded ? "⌃" : "⌄"}
+            </span>
+          </button>
+
+          <div className="filter-card-line">
+            <div
+              className="filter-card-fill"
+              style={{ width: `${score * 20}%` }}
+            />
+          </div>
+
+          {isExpanded && (
+            <div className="question-list">
+              {questions.map((question) => (
+                <article
+                  className="question-item"
+                  key={question.codigo_pregunta}
+                >
+                  <div className="question-item-heading">
+                    <strong>
+                      {question.codigo_pregunta}
+                    </strong>
+
+                    <span
+                      className={`classification-dot ${classificationClass(
+                        question.clasificacion
+                      )}`}
+                    />
+
+                    {question.clasificacion ||
+                      "Sin clasificación"}
+                  </div>
+
+                  <p className="question-text">
+                    {question.pregunta}
+                  </p>
+
+                  {question.evidencia && (
+                    <p>
+                      <b>Evidencia:</b>{" "}
+                      {question.evidencia}
+                    </p>
+                  )}
+
+                  {question.justificacion && (
+                    <p>
+                      <b>Justificación:</b>{" "}
+                      {question.justificacion}
+                    </p>
+                  )}
+                </article>
+              ))}
+
+              {!questions.length && (
+                <p className="empty-detail">
+                  No hay preguntas evaluadas para este filtro.
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      );
+    })}
+  </div>
+
+  <ExpandableListCard
+    title={`Green Flags (${greenFlags.length})`}
+    subtitle="Señales positivas"
+    items={greenFlags}
+    icon=""
+    sectionKey="greenFlags"
+    expandedSections={expandedSections}
+    toggleSection={toggleSection}
+    getItemText={getItemText}
+    getQuestionByCode={getQuestionByCode}
+  />
+
+  <ExpandableListCard
+    title={`Red Flags (${redFlags.length})`}
+    subtitle="Riesgos identificados"
+    items={redFlags}
+    icon=""
+    sectionKey="red-flags"
+    expandedSections={expandedSections}
+    toggleSection={toggleSection}
+    getItemText={getItemText}
+    getQuestionByCode={getQuestionByCode}
+    emptyMessage="No se identificaron Red Flags en esta llamada."
+  />
+
+  {pendingQuestions.length > 0 && (
+    <ExpandableListCard
+      title={`Preguntas no realizadas (${pendingQuestions.length})`}
+      subtitle="Aspectos que no se cubrieron durante la llamada"
+      items={pendingQuestions}
+      icon=""
+      sectionKey="pending"
+      expandedSections={expandedSections}
+      toggleSection={toggleSection}
+      getItemText={getItemText}
+      getQuestionByCode={getQuestionByCode}
+    />
+  )}
+
+  {insufficientInfo.length > 0 && (
+    <ExpandableListCard
+      title={`Información insuficiente (${insufficientInfo.length})`}
+      subtitle="Aspectos que requieren mayor exploración"
+      items={insufficientInfo}
+      icon=""
+      sectionKey="insufficient"
+      expandedSections={expandedSections}
+      toggleSection={toggleSection}
+      getItemText={getItemText}
+      getQuestionByCode={getQuestionByCode}
+    />
+  )}
+
+  {executiveSummaryText && (
+    <div className="executive-summary-card">
+      <div className="executive-summary-card-header">
+        <span className="analysis-summary-label">
+          {summaryLabelText}
+        </span>
+      </div>
+
+      <div className="executive-summary-content">
+        {executiveSummaryText}
+      </div>
+    </div>
+  )}
+
+  {nextActionText && (
+    <div className="next-step-card">
+      <div className="next-step-label">
+        Próximo paso
+      </div>
+
+      <p>{nextActionText}</p>
+    </div>
+  )}
+
+  {crmSummaryText && (
+    <div className="crm-accordion-card">
+      <button
+        type="button"
+        className="crm-accordion-toggle"
+        onClick={() =>
+          dispatch({ type: "toggleCRMDetails" })
+        }
+        aria-expanded={showCRMDetails}
+      >
+        {showCRMDetails
+          ? "Ocultar resumen completo para CRM"
+          : "Ver resumen completo para CRM"}
+      </button>
+
+      {showCRMDetails && (
+        <div className="crm-accordion-content">
+          <pre>{crmSummaryText}</pre>
+        </div>
+      )}
+    </div>
+  )}
+                          </>
+                        )}
+
+                        {/* BOTONES: FUERA DEL IF DE isEvaluable */}
+                        {!isHistoryView && (
+                          <div className="completed-call-actions">
+                            <button
+                              type="button"
+                              className="completed-call-primary"
+                              onClick={() =>
+                                dispatch({
+                                  type: "resetCall",
+                                  view: "new-call",
+                                })
+                              }
+                            >
+                              Nueva llamada
+                            </button>
+
+                            <button
+                              type="button"
+                              className="completed-call-secondary"
+                              onClick={() =>
+                                dispatch({
+                                  type: "resetCall",
+                                  view: "history",
+                                })
+                              }
+                            >
+                              Ver historial
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </section>
+                )}
+              </>
+            )}
+          </div>
+
+          {activeView === "new-call" && (
+            <aside className="side-column">
+              <WorkflowPanel
+                currentStep={currentStep}
+                isHistoryView={false}
+              />
+            </aside>
+          )}
+       </section>
+      </div>
+
+      <footer className="app-footer">
+        ProspectIA © 2026 | Plataforma inteligente para el análisis de llamadas.
+      </footer>
     </main>
+  </div>
   );
 }
 
