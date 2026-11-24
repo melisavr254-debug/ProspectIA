@@ -71,6 +71,24 @@ services:
       MIN_TRANSCRIPTION_WORDS: ${MIN_TRANSCRIPTION_WORDS}
       BACKGROUND_PROCESSING_WORKERS: ${BACKGROUND_PROCESSING_WORKERS}
 
+      # Antes no estaban aquí: config.py ya las leía con os.getenv() y
+      # .env.example/el README las documentan como configurables, pero
+      # sin pasarlas al contenedor, cambiarlas en .env no tenía ningún
+      # efecto — el backend siempre caía en los defaults de Python
+      # ("small", "cpu", "int8", "es", 5), nunca en lo que dijera .env.
+      # Con ":-default" explícito, no "${VAR}" a secas: Docker Compose
+      # manda la cadena vacía cuando la variable no está en .env, y una
+      # cadena vacía SÍ cuenta como "definida" para os.getenv() del lado
+      # de Python — pisa el default de config.py en vez de dejarlo actuar
+      # (visto en vivo: WHISPER_DEVICE="" hizo que ctranslate2 rechazara
+      # "unsupported device " al arrancar). Los defaults de aquí deben
+      # coincidir con los de config.py.
+      WHISPER_MODEL_NAME: ${WHISPER_MODEL_NAME:-small}
+      WHISPER_DEVICE: ${WHISPER_DEVICE:-cpu}
+      WHISPER_COMPUTE_TYPE: ${WHISPER_COMPUTE_TYPE:-int8}
+      WHISPER_LANGUAGE: ${WHISPER_LANGUAGE:-es}
+      WHISPER_BEAM_SIZE: ${WHISPER_BEAM_SIZE:-5}
+
       ADMIN_USERNAME: ${ADMIN_USERNAME}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
 
